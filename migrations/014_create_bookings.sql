@@ -1,0 +1,37 @@
+-- Structure only for now (used from a later session). Composite foreign keys on (property_id, x_id)
+-- make it impossible at the database level to link rows from two different properties.
+-- total is the booking value TDD bills against; commission_rate_snapshot freezes the plan rate at booking time.
+CREATE TABLE bookings (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  property_id INT UNSIGNED NOT NULL,
+  reference VARCHAR(30) NOT NULL,
+  source ENUM('website','manual','ota') NOT NULL DEFAULT 'website',
+  status ENUM('pending','confirmed','cancelled','checked_in','checked_out','no_show') NOT NULL DEFAULT 'pending',
+  check_in DATE NOT NULL,
+  check_out DATE NOT NULL,
+  nights SMALLINT UNSIGNED NOT NULL,
+  adults SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  children SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  guest_name VARCHAR(150) NOT NULL,
+  guest_email VARCHAR(190) NOT NULL,
+  guest_phone VARCHAR(30) NOT NULL,
+  guest_country VARCHAR(100) NULL,
+  special_requests TEXT NULL,
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+  taxes DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  currency CHAR(3) NOT NULL DEFAULT 'LKR',
+  deposit_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+  amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,
+  payment_status ENUM('unpaid','deposit_paid','paid','refunded') NOT NULL DEFAULT 'unpaid',
+  commission_rate_snapshot DECIMAL(5,2) NULL,
+  cancelled_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_bookings_reference (reference),
+  UNIQUE KEY uq_bookings_tenant_id (property_id, id),
+  KEY idx_bookings_check_in (property_id, check_in),
+  KEY idx_bookings_status (property_id, status),
+  KEY idx_bookings_created (property_id, created_at),
+  CONSTRAINT fk_bookings_property FOREIGN KEY (property_id) REFERENCES properties (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

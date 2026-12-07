@@ -1,0 +1,11 @@
+CREATE TABLE plans (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  billing_type ENUM('monthly','commission','hybrid') NOT NULL,
+  monthly_fee_lkr DECIMAL(12,2) NULL,
+  commission_percent DECIMAL(5,2) NULL,
+  max_units INT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
