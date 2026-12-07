@@ -1,0 +1,210 @@
+<?php
+declare(strict_types=1);
+
+// Thrown to stop a request with a ready response (redirects, errors, files).
+final class Halt extends Exception
+{
+    public function __construct(public int $status, public string $body = '', public array $headers = [])
+    {
+        parent::__construct("HTTP $status");
+    }
+}
+
+function redirect(string $to): never { throw new Halt(302, '', ['Location' => $to]); }
+
+function abort(int $status, string $message = ''): never
+{
+    throw new Halt($status, render_error_page($status, $message));
+}
+
+function render_error_page(int $status, string $message = ''): string
+{
+    $titles = [403 => 'You don\'t have access to this page', 404 => 'Page not found', 405 => 'Not allowed', 419 => 'This form expired', 500 => 'Something went wrong'];
+    $defaults = [403 => 'If you think you should, ask the property owner or TDD support.', 404 => 'Check the address and try again.', 419 => 'Go back, refresh the page and try again.', 500 => 'Please try again in a moment.'];
+    ob_start();
+    layout_start($titles[$status] ?? 'Error', ['zone' => 'bare']);
+    echo '<div class="card narrow center"><p class="eyebrow">Error ' . $status . '</p><h1>' . h($titles[$status] ?? 'Error') . '</h1><p class="muted">' . h($message ?: ($defaults[$status] ?? '')) . '</p><p><a class="btn" href="/">Go to start</a></p></div>';
+    layout_end();
+    return (string)ob_get_clean();
+}
+
+function check_csrf(): void
+{
+    $sent = (string)($_POST['_token'] ?? '');
+    if ($sent === '' || !hash_equals((string)($_SESSION['csrf'] ?? ''), $sent)) {
+        if (empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) abort(419, 'The upload was too large. Try a smaller file.');
+        abort(419);
+    }
+}
+
+function request_path(): string
+{
+    $p = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+    $p = (string)preg_replace('#/+#', '/', $p);
+    return $p === '/' ? '/' : rtrim($p, '/');
+}
+
+/*
+ * Routes: [methods, path pattern, zone, page file, options]
+ * Zones:  guest (anyone), user (signed in), admin (super admin), dashboard (signed in + property),
+ *         public (anyone), system (deploy key header, no CSRF).
+ * Options: perm (needed for every method), post_perm (needed to POST).
+ */
+function routes(): array
+{
+    return [
+        ['GET|POST', '/login', 'guest', 'auth/login'],
+        ['POST', '/logout', 'user', 'auth/logout'],
+        ['GET|POST', '/forgot-password', 'guest', 'auth/forgot'],
+        ['GET|POST', '/reset-password', 'guest', 'auth/set_password'],
+        ['GET|POST', '/invite', 'guest', 'auth/set_password'],
+        ['GET|POST', '/account', 'user', 'account'],
+
+        ['GET', '/admin', 'admin', 'admin/home'],
+        ['GET', '/admin/properties', 'admin', 'admin/properties'],
+        ['GET|POST', '/admin/properties/new', 'admin', 'admin/property_form'],
+        ['GET', '/admin/properties/{id}', 'admin', 'admin/property_show'],
+        ['GET|POST', '/admin/properties/{id}/edit', 'admin', 'admin/property_form'],
+        ['POST', '/admin/properties/{id}/owner', 'admin', 'admin/property_owner'],
+        ['POST', '/admin/properties/{id}/open', 'admin', 'admin/property_open'],
+        ['GET', '/admin/plans', 'admin', 'admin/plans'],
+        ['GET|POST', '/admin/plans/new', 'admin', 'admin/plan_form'],
+        ['GET|POST', '/admin/plans/{id}/edit', 'admin', 'admin/plan_form'],
+        ['GET|POST', '/admin/domains', 'admin', 'admin/domains'],
+        ['GET', '/admin/activity', 'admin', 'admin/activity'],
+
+        ['GET', '/dashboard', 'dashboard', 'dashboard/home'],
+        ['GET', '/dashboard/choose', 'user', 'dashboard/choose'],
+        ['POST', '/dashboard/switch', 'user', 'dashboard/switch'],
+        ['GET', '/dashboard/bookings', 'dashboard', 'dashboard/soon'],
+        ['GET', '/dashboard/calendar', 'dashboard', 'dashboard/soon'],
+        ['GET', '/dashboard/rooms', 'dashboard', 'dashboard/soon'],
+        ['GET', '/dashboard/rates', 'dashboard', 'dashboard/soon'],
+        ['GET|POST', '/dashboard/settings', 'dashboard', 'dashboard/settings', ['perm' => 'settings.edit']],
+        ['GET|POST', '/dashboard/settings/policies', 'dashboard', 'dashboard/settings_policies', ['perm' => 'settings.edit']],
+        ['GET|POST', '/dashboard/settings/branding', 'dashboard', 'dashboard/settings_branding', ['perm' => 'settings.edit']],
+        ['GET|POST', '/dashboard/settings/payments', 'dashboard', 'dashboard/settings_payments', ['perm' => 'payments.edit']],
+        ['GET|POST', '/dashboard/team', 'dashboard', 'dashboard/team', ['post_perm' => 'team.manage']],
+
+        ['GET', '/media/logo/{id}', 'public', 'media_logo'],
+        ['POST', '/_system/migrate', 'system', 'system/migrate'],
+        ['POST', '/_system/seed', 'system', 'system/seed'],
+    ];
+}
+
+function route_regex(string $pattern): string
+{
+    return '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>\d+)', $pattern) . '$#';
+}
+
+// Runs one request and returns [status, headers, body]. Used by index.php and the tests.
+function dispatch(): array
+{
+    $GLOBALS['__ctx'] = [];
+    $GLOBALS['__headers'] = [];
+    $level = ob_get_level();
+    ob_start();
+    try {
+        handle_request();
+        $body = (string)ob_get_clean();
+        return [200, $GLOBALS['__headers'], $body];
+    } catch (Halt $h) {
+        while (ob_get_level() > $level) ob_end_clean();
+        return [$h->status, $h->headers, $h->body];
+    } catch (Throwable $e) {
+        while (ob_get_level() > $level) ob_end_clean();
+        throw $e;
+    }
+}
+
+function handle_request(): void
+{
+    $host = normalize_host((string)($_SERVER['HTTP_HOST'] ?? ''));
+    $path = request_path();
+    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    if ($method === 'HEAD') $method = 'GET';
+
+    // 1. Custom domain (book.clientsite.com) → that property's public booking page.
+    if (!is_platform_host($host)) {
+        $p = property_for_domain($host);
+        if (!$p) abort(404, 'There is no booking site at this address.');
+        if (preg_match('#^/media/logo/(\d+)$#', $path, $m) && (int)$m[1] === (int)$p['id']) { run_page('media_logo', ['id' => $m[1]]); return; }
+        if ($path !== '/') abort(404);
+        run_page('public/property', ['property' => $p]);
+        return;
+    }
+
+    if ($path === '/') {
+        $u = current_user();
+        redirect($u ? home_path_for($u) : '/login');
+    }
+
+    // 2. App routes: /admin (super admin), /dashboard (tenant from session), auth.
+    foreach (routes() as $r) {
+        [$methods, $pattern, $zone, $page] = $r;
+        $opts = $r[4] ?? [];
+        if (!preg_match(route_regex($pattern), $path, $m)) continue;
+        if (!in_array($method, explode('|', $methods), true)) abort(405);
+        $params = array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
+        guard_zone($zone, $path);
+        if ($method === 'POST' && $zone !== 'system') check_csrf();
+        if (!empty($opts['perm']) && !can($opts['perm'])) abort(403, 'Your role on this property can\'t open this page.');
+        if ($method === 'POST' && !empty($opts['post_perm']) && !can($opts['post_perm'])) abort(403, 'Only the property owner can do this.');
+        run_page($page, $params);
+        return;
+    }
+
+    // 3. booking.thedifferencedigital.com/{slug} → property's public booking page.
+    if (preg_match('#^/([a-z0-9-]+)$#', $path, $m) && ($p = property_for_slug($m[1]))) {
+        run_page('public/property', ['property' => $p]);
+        return;
+    }
+    abort(404);
+}
+
+function guard_zone(string $zone, string $path): void
+{
+    if (in_array($zone, ['user', 'admin', 'dashboard'], true)) {
+        $u = current_user();
+        if (!$u) redirect('/login?next=' . rawurlencode($path . (($q = (string)($_SERVER['QUERY_STRING'] ?? '')) !== '' ? '?' . $q : '')));
+        if ($zone === 'admin' && !$u['is_super_admin']) abort(403);
+        if ($zone === 'dashboard') load_dashboard_context($u);
+    }
+    if ($zone === 'system') {
+        $key = (string)env('SYSTEM_KEY', '');
+        $sent = (string)($_SERVER['HTTP_X_SYSTEM_KEY'] ?? '');
+        if (strlen($key) < 32 || !hash_equals($key, $sent)) abort(404);
+    }
+}
+
+function run_page(string $page, array $params = []): void
+{
+    $file = APP_ROOT . '/pages/' . $page . '.php';
+    (static function () use ($file, $params) { require $file; })();
+}
+
+function set_header(string $name, string $value): void { $GLOBALS['__headers'][$name] = $value; }
+
+function start_web_session(): void
+{
+    $secure = str_starts_with(app_url(), 'https://');
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.gc_maxlifetime', (string)(60 * 60 * 12));
+    session_save_path(storage_path('sessions'));
+    session_name('tddbook');
+    session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Lax']);
+    session_start();
+}
+
+function security_headers(): array
+{
+    $h = [
+        'X-Content-Type-Options' => 'nosniff',
+        'X-Frame-Options' => 'DENY',
+        'Referrer-Policy' => 'strict-origin-when-cross-origin',
+        'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'",
+        'Cache-Control' => 'no-store',
+    ];
+    if (!is_production()) $h['X-Robots-Tag'] = 'noindex, nofollow';
+    return $h;
+}

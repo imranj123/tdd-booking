@@ -1,0 +1,24 @@
+<?php
+declare(strict_types=1);
+
+define('APP_ROOT', dirname(__DIR__));
+
+require __DIR__ . '/env.php';
+load_env(getenv('APP_ENV_FILE') ?: APP_ROOT . '/.env');
+
+date_default_timezone_set(env('APP_TIMEZONE', 'Asia/Colombo'));
+mb_internal_encoding('UTF-8');
+
+require __DIR__ . '/db.php';
+require __DIR__ . '/helpers.php';
+require __DIR__ . '/crypto.php';
+require __DIR__ . '/activity.php';
+require __DIR__ . '/auth.php';
+require __DIR__ . '/tenancy.php';
+require __DIR__ . '/mailer.php';
+require __DIR__ . '/forms.php';
+require __DIR__ . '/properties.php';
+require __DIR__ . '/layout.php';
+require __DIR__ . '/http.php';
+require __DIR__ . '/migrator.php';
+require __DIR__ . '/seed.php';

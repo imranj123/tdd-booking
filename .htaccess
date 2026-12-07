@@ -1,0 +1,29 @@
+# TDD Booking
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Let AutoSSL / Let's Encrypt validate domains (needed for client custom domains too)
+  RewriteRule ^\.well-known/ - [L]
+
+  # Never serve dotfiles (.env, .git, deploy state) or private folders
+  RewriteRule (^|/)\. - [F,L]
+  RewriteRule ^(lib|pages|migrations|tests|bin|storage)(/|$) - [F,L]
+  RewriteRule ^[^/]+\.(md|sql|yml|lock)$ - [F,L]
+
+  # Static assets are served as files
+  RewriteRule ^assets/ - [L]
+
+  # Everything else goes through the front controller
+  RewriteRule ^ index.php [L,QSA]
+</IfModule>
+
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
+</IfModule>
