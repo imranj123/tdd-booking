@@ -51,6 +51,35 @@
     });
   });
 
+  // Hold countdown on the review page: data-countdown = seconds left.
+  document.querySelectorAll('[data-countdown]').forEach(function (el) {
+    var end = Date.now() + parseInt(el.getAttribute('data-countdown'), 10) * 1000;
+    var out = el.querySelector('[data-countdown-text]');
+    var tick = function () {
+      var s = Math.max(0, Math.round((end - Date.now()) / 1000));
+      out.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+      if (s <= 60) el.classList.add('urgent');
+      if (s === 0) {
+        el.hidden = true;
+        var x = el.parentElement.querySelector('.hold-expired'); if (x) x.hidden = false;
+        document.querySelectorAll('.pay-box').forEach(function (b) { b.hidden = true; });
+        return;
+      }
+      setTimeout(tick, 1000);
+    };
+    tick();
+  });
+
+  // Guest search: check-out follows check-in.
+  var sin = document.getElementById('s_in'), sout = document.getElementById('s_out');
+  if (sin && sout) sin.addEventListener('change', function () {
+    if (!sin.value) return;
+    var d = new Date(sin.value + 'T00:00:00'); d.setDate(d.getDate() + 1);
+    var next = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    sout.min = next;
+    if (!sout.value || sout.value <= sin.value) sout.value = next;
+  });
+
   // Drag to reorder: [data-sortable] list of [data-id] items; on drop, posts the new order with the form named in data-sort-form.
   document.querySelectorAll('[data-sortable]').forEach(function (list) {
     var form = document.getElementById(list.getAttribute('data-sort-form'));

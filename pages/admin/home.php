@@ -12,8 +12,13 @@ $recent = rows('SELECT a.*, u.name AS user_name, p.name AS property_name FROM ac
                 ORDER BY a.id DESC LIMIT 10');
 
 layout_start('Admin', ['zone' => 'admin']);
-page_head('Dashboard', 'Everything on TDD Booking at a glance.', '<a class="btn pri" href="/admin/properties/new">New property</a>');
 ?>
+<section class="hero-card">
+  <span class="pill live-dot">Super admin</span>
+  <h1>Booking Overview</h1>
+  <p>Every property, plan and domain on TDD Booking in one place.</p>
+  <div class="hero-actions"><a class="btn pri" href="/admin/properties/new">New property</a><a class="btn" href="/admin/properties">All properties</a></div>
+</section>
 <div class="stats">
   <?php foreach ($stats as [$label, $n, $href]): ?>
     <<?= $href ? 'a href="' . h($href) . '"' : 'div' ?> class="stat card"><span class="stat-n"><?= number_format($n) ?></span><span class="stat-l"><?= h($label) ?></span></<?= $href ? 'a' : 'div' ?>>

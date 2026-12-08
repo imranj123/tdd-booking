@@ -23,30 +23,25 @@ function icon(string $name): string
     return '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';
 }
 
+// Sidebar navigation, in labelled groups: [label => [[href, label, icon, soon?], ...]].
 function admin_nav(): array
 {
     return [
-        ['/admin', 'Dashboard', 'home'],
-        ['/admin/properties', 'Properties', 'building'],
-        ['/admin/plans', 'Plans', 'card'],
-        ['/admin/amenities', 'Amenities', 'tag'],
-        ['/admin/domains', 'Domains', 'globe'],
-        ['/admin/activity', 'Activity log', 'activity'],
+        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building']],
+        'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity']],
     ];
 }
 
 function dashboard_nav(): array
 {
-    $nav = [
-        ['/dashboard', 'Overview', 'home'],
-        ['/dashboard/bookings', 'Bookings', 'list', true],
-        ['/dashboard/calendar', 'Calendar', 'calendar'],
-        ['/dashboard/rooms', 'Rooms', 'bed'],
-        ['/dashboard/rates', 'Rates', 'tag'],
+    $account = [];
+    if (can('settings.edit') || can('payments.edit')) $account[] = ['/dashboard/settings', 'Settings', 'settings'];
+    $account[] = ['/dashboard/team', 'Team', 'users'];
+    return [
+        'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list', true], ['/dashboard/calendar', 'Calendar', 'calendar']],
+        'Property' => [['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag']],
+        'Account' => $account,
     ];
-    if (can('settings.edit') || can('payments.edit')) $nav[] = ['/dashboard/settings', 'Settings', 'settings'];
-    $nav[] = ['/dashboard/team', 'Team', 'users'];
-    return $nav;
 }
 
 // $o: zone (admin|dashboard|bare|public), active (path), property (for public pages)
@@ -69,24 +64,35 @@ function layout_start(string $title, array $o = []): void
 <title><?= h($title) ?> · <?= h($p['name'] ?? 'TDD Booking') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=3">
+<link rel="stylesheet" href="/assets/app.css?v=4">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
-<script src="/assets/app.js?v=2" defer></script>
+<script src="/assets/app.js?v=3" defer></script>
 </head>
 <body class="zone-<?= h($zone) ?>">
 <?php if (!is_production() && $zone !== 'public'): ?><div class="env-bar"><?= h(strtoupper(app_env())) ?> — test data only</div><?php endif; ?>
-<?php if ($shell): ?>
-<header class="topbar">
+<?php if ($shell):
+    $roleLabel = $zone === 'admin' ? 'Super admin' : (ROLE_LABELS[current_role() ?? ''] ?? '') . (!empty(ctx()['acting_as_admin']) ? ' · admin view' : ''); ?>
+<header class="mobilebar">
   <button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><?= icon('menu') ?></button>
-  <a class="brand" href="<?= $zone === 'admin' ? '/admin' : '/dashboard' ?>">
-    <?php if ($zone === 'dashboard' && $p && ($logo = logo_url($p))): ?><img src="<?= h($logo) ?>" alt="" class="brand-logo"><?php endif; ?>
-    <span><?= h($zone === 'admin' ? 'TDD Booking · Admin' : ($p['name'] ?? 'TDD Booking')) ?></span>
-  </a>
-  <div class="topbar-right">
-    <?php if ($zone === 'dashboard') property_switcher(); ?>
+  <a class="brand" href="<?= $zone === 'admin' ? '/admin' : '/dashboard' ?>"><?= h($zone === 'admin' ? 'TDD Booking' : ($p['name'] ?? 'TDD Booking')) ?></a>
+</header>
+<div class="shell">
+  <nav class="sidebar" id="sidebar" aria-label="Main">
+    <a class="side-brand" href="<?= $zone === 'admin' ? '/admin' : '/dashboard' ?>">
+      <?php if ($zone === 'dashboard' && $p && ($logo = logo_url($p))): ?><img src="<?= h($logo) ?>" alt="" class="brand-logo"><?php else: ?><span class="brand-mark" aria-hidden="true"><?= h(mb_strtoupper(mb_substr($zone === 'admin' ? 'T' : ($p['name'] ?? 'T'), 0, 1))) ?></span><?php endif; ?>
+      <span><?= h($zone === 'admin' ? 'TDD Booking' : ($p['name'] ?? 'TDD Booking')) ?></span>
+    </a>
+    <?php foreach ($zone === 'admin' ? admin_nav() : dashboard_nav() as $group => $items): if (!$items) continue; ?>
+      <p class="side-label"><?= h($group) ?></p>
+      <?php foreach ($items as $item):
+          [$href, $label, $ic] = $item;
+          $on = $href === $active || ($href !== '/admin' && $href !== '/dashboard' && str_starts_with($active, $href . '/')); ?>
+        <a href="<?= h($href) ?>" class="side-link<?= $on ? ' on' : '' ?>"<?= $on ? ' aria-current="page"' : '' ?>><?= icon($ic) ?><span><?= h($label) ?></span><?php if (!empty($item[3])): ?><em class="soon">Soon</em><?php endif; ?></a>
+      <?php endforeach; ?>
+    <?php endforeach; ?>
     <?php if ($u): ?>
-      <details class="menu">
-        <summary aria-label="Account menu"><span class="avatar"><?= h(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span></summary>
+      <details class="menu side-user">
+        <summary aria-label="Account menu"><span class="avatar"><?= h(mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(strstr($u['name'], ' ') ?: '', 1, 1)))) ?></span><span class="su-text"><b><?= h($u['name']) ?></b><small><?= h($roleLabel) ?></small></span><span class="su-chev" aria-hidden="true">⌃</span></summary>
         <div class="menu-pop">
           <p class="menu-name"><?= h($u['name']) ?><small><?= h($u['email']) ?></small></p>
           <?php if ($u['is_super_admin']): ?><a href="/admin">Super admin</a><?php endif; ?>
@@ -96,16 +102,14 @@ function layout_start(string $title, array $o = []): void
         </div>
       </details>
     <?php endif; ?>
-  </div>
-</header>
-<div class="shell">
-  <nav class="sidebar" id="sidebar" aria-label="Main">
-    <?php foreach ($zone === 'admin' ? admin_nav() : dashboard_nav() as $item):
-        [$href, $label, $ic] = $item;
-        $on = $href === $active || ($href !== '/admin' && $href !== '/dashboard' && str_starts_with($active, $href . '/')); ?>
-      <a href="<?= h($href) ?>" class="<?= $on ? 'on' : '' ?>"<?= $on ? ' aria-current="page"' : '' ?>><?= icon($ic) ?><span><?= h($label) ?></span><?php if (!empty($item[3])): ?><em class="soon">Soon</em><?php endif; ?></a>
-    <?php endforeach; ?>
   </nav>
+  <div class="panel">
+  <?php if ($zone === 'dashboard'): ?>
+    <div class="panel-top">
+      <?php property_switcher(); ?>
+      <?php if ($p && $p['status'] === 'active'): ?><a class="btn sm ghost" href="<?= h(app_url('/' . $p['slug'])) ?>" target="_blank" rel="noopener">View booking page ↗</a><?php endif; ?>
+    </div>
+  <?php endif; ?>
   <main class="main" id="main">
   <?php if ($zone === 'dashboard' && !empty(ctx()['acting_as_admin'])): ?><div class="flash info">You're viewing this property as super admin. <a href="/admin/properties/<?= (int)$p['id'] ?>">Back to admin</a></div><?php endif; ?>
   <?php if ($zone === 'dashboard' && $p && $p['status'] !== 'active'): ?><div class="flash warn">This property is <b><?= h($p['status']) ?></b>, so its booking page isn't public. TDD will switch it on when you're ready.</div><?php endif; ?>
@@ -124,7 +128,7 @@ function layout_start(string $title, array $o = []): void
 function layout_end(): void
 {
     $shell = !empty($GLOBALS['__shell']);
-    echo $shell ? "  </main>\n</div>\n" : "</main>\n";
+    echo $shell ? "  </main>\n  </div>\n</div>\n" : "</main>\n";
     echo "</body>\n</html>\n";
 }
 
@@ -160,6 +164,7 @@ function settings_tabs(string $active): void
         $tabs['/dashboard/settings/branding'] = 'Branding';
     }
     if (can('payments.edit')) $tabs['/dashboard/settings/payments'] = 'Payments';
+    if (can('settings.edit')) $tabs['/dashboard/settings/widget'] = 'Website widget';
     echo '<nav class="tabs" aria-label="Settings">';
     foreach ($tabs as $href => $label) echo '<a href="' . h($href) . '"' . ($href === $active ? ' class="on" aria-current="page"' : '') . '>' . h($label) . '</a>';
     echo '</nav>';

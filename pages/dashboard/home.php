@@ -19,8 +19,19 @@ $steps = [
 $done = count(array_filter($steps, fn($s) => $s[1]));
 
 layout_start('Overview', ['zone' => 'dashboard']);
-page_head('Welcome' . (($n = current_user()['name']) ? ', ' . explode(' ', $n)[0] : ''), $p['name'] . ' · ' . ROLE_LABELS[current_role()] . (ctx()['acting_as_admin'] ? ' (super admin)' : ''));
+$first = ($n = current_user()['name']) ? explode(' ', $n)[0] : '';
+$arrivals = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND check_in = ? AND status IN ('confirmed', 'pending')", [tenant_id(), property_today($p)]);
 ?>
+<section class="hero-card">
+  <span class="pill live-dot"><?= h($p['name']) ?></span>
+  <h1><?= h($first ? "Welcome back, $first" : 'Welcome back') ?></h1>
+  <p><?= $arrivals ? h("$arrivals arrival" . ($arrivals === 1 ? '' : 's') . ' today.') . ' ' : '' ?>Rooms, rates and your calendar in one place. Your booking page is <?= $p['status'] === 'active' ? 'live' : 'not public yet' ?>.</p>
+  <div class="hero-actions">
+    <a class="btn pri" href="/dashboard/calendar">Open calendar</a>
+    <a class="btn" href="/dashboard/rates">Rates</a>
+    <?php if ($p['status'] === 'active'): ?><a class="btn accent" href="<?= h($bookingUrl) ?>" target="_blank" rel="noopener">View booking page ↗</a><?php endif; ?>
+  </div>
+</section>
 <div class="stats">
   <div class="stat card"><span class="stat-n">—</span><span class="stat-l">Bookings this month</span><small class="muted">Coming soon</small></div>
   <div class="stat card"><span class="stat-n"><?= $roomTypes ?></span><span class="stat-l">Room types</span></div>
