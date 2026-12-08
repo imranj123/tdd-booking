@@ -1,0 +1,32 @@
+<?php
+declare(strict_types=1);
+
+$stats = [
+    ['Properties', (int)val('SELECT COUNT(*) FROM properties'), '/admin/properties'],
+    ['Active properties', (int)val("SELECT COUNT(*) FROM properties WHERE status = 'active'"), '/admin/properties?status=active'],
+    ['Total users', (int)val('SELECT COUNT(*) FROM users'), null],
+    ['Domains waiting', (int)val('SELECT COUNT(*) FROM property_domains WHERE verified_at IS NULL'), '/admin/domains'],
+];
+$recent = rows('SELECT a.*, u.name AS user_name, p.name AS property_name FROM activity_logs a
+                LEFT JOIN users u ON u.id = a.user_id LEFT JOIN properties p ON p.id = a.property_id
+                ORDER BY a.id DESC LIMIT 10');
+
+layout_start('Admin', ['zone' => 'admin']);
+page_head('Dashboard', 'Everything on TDD Booking at a glance.', '<a class="btn pri" href="/admin/properties/new">New property</a>');
+?>
+<div class="stats">
+  <?php foreach ($stats as [$label, $n, $href]): ?>
+    <<?= $href ? 'a href="' . h($href) . '"' : 'div' ?> class="stat card"><span class="stat-n"><?= number_format($n) ?></span><span class="stat-l"><?= h($label) ?></span></<?= $href ? 'a' : 'div' ?>>
+  <?php endforeach; ?>
+</div>
+<section class="card">
+  <div class="card-head"><h2>Recent activity</h2><a href="/admin/activity" class="small">See all</a></div>
+  <?php if (!$recent): ?><p class="muted">Nothing yet.</p><?php else: ?>
+  <ul class="feed">
+    <?php foreach ($recent as $a): ?>
+      <li><b><?= h($a['action']) ?></b> <span class="muted">· <?= h($a['user_name'] ?? 'system') ?><?= $a['property_name'] ? ' · ' . h($a['property_name']) : '' ?> · <?= h(nice_datetime($a['created_at'])) ?></span></li>
+    <?php endforeach; ?>
+  </ul>
+  <?php endif; ?>
+</section>
+<?php layout_end();

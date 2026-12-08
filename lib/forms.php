@@ -40,7 +40,7 @@ function field(string $name, array $def, $value, ?string $error = null): string
             $input = '<input type="time" id="' . $id . '" name="' . $n . '" value="' . h(substr($val, 0, 5)) . '"' . $req . '>';
             break;
         case 'color':
-            $input = '<div class="color-row"><input type="color" id="' . $id . '" name="' . $n . '" value="' . h(safe_color($val, $def['default_display'] ?? '#0F3D3E')) . '"><code>' . h($val ?: 'not set') . '</code></div>';
+            $input = '<div class="color-row"><input type="color" id="' . $id . '" name="' . $n . '" value="' . h(safe_color($val, $def['default_display'] ?? '#0E4A2F')) . '"><code>' . h($val ?: 'not set') . '</code></div>';
             break;
         case 'password':
             $input = '<input type="password" id="' . $id . '" name="' . $n . '" autocomplete="' . h($def['autocomplete'] ?? 'new-password') . '"' . $req . $ph . '>';
@@ -106,7 +106,7 @@ function validate_fields(array $defs, array $names, array $in): array
                 $v = substr($v, 0, 5) . ':00';
                 break;
             case 'color':
-                if (!preg_match('/^#[0-9a-fA-F]{6}$/', $v)) $errors[$n] = 'Enter a colour like #0F3D3E.';
+                if (!preg_match('/^#[0-9a-fA-F]{6}$/', $v)) $errors[$n] = 'Enter a colour like #0E4A2F.';
                 $v = strtoupper($v);
                 break;
             case 'slug':

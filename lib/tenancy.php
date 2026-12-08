@@ -147,3 +147,12 @@ function update_current_property(array $data): void
     unset($data['id'], $data['slug'], $data['status'], $data['plan_id']); // admin-only fields
     update_where('properties', $data, 'id = ?', [tenant_id()]);
 }
+
+// "https://Book.Client.com/x" -> "book.client.com"
+function clean_domain(string $d): string
+{
+    $d = strtolower(trim($d));
+    $d = (string)preg_replace('#^https?://#', '', $d);
+    $d = explode('/', $d)[0];
+    return rtrim($d, '.');
+}

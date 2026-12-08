@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-const TDD_COLOR = '#0F3D3E';
+const TDD_COLOR = '#0E4A2F';
+const TDD_ACCENT = '#D4F26A';
 
 function icon(string $name): string
 {
@@ -55,7 +56,7 @@ function layout_start(string $title, array $o = []): void
     $u = $zone === 'bare' || $zone === 'public' ? null : current_user();
     $p = $zone === 'dashboard' ? current_property() : ($o['property'] ?? null);
     $brand = $p ? safe_color($p['primary_color'], TDD_COLOR) : TDD_COLOR;
-    $brand2 = $p ? safe_color($p['secondary_color'], '#C9A227') : '#C9A227';
+    $brand2 = $p ? safe_color($p['secondary_color'], TDD_ACCENT) : TDD_ACCENT;
     $ink = contrast_ink($brand);
     $shell = in_array($zone, ['admin', 'dashboard'], true);
     $GLOBALS['__shell'] = $shell;
@@ -66,7 +67,7 @@ function layout_start(string $title, array $o = []): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= h($title) ?> · <?= h($p['name'] ?? 'TDD Booking') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/app.css?v=1">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
 <script src="/assets/app.js?v=1" defer></script>

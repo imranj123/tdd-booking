@@ -21,7 +21,7 @@ function take_flashes(): array { $f = $_SESSION['flash'] ?? []; unset($_SESSION[
 
 function client_ip(): string { return substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45); }
 
-function safe_color(?string $c, string $fallback = '#0F3D3E'): string
+function safe_color(?string $c, string $fallback = '#0E4A2F'): string
 {
     return preg_match('/^#[0-9a-fA-F]{6}$/', (string)$c) ? strtoupper((string)$c) : $fallback;
 }

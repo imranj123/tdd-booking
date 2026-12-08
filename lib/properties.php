@@ -43,7 +43,7 @@ function property_defs(): array
         'cancellation_policy' => ['label' => 'Cancellation policy', 'type' => 'textarea', 'maxlen' => 5000, 'rows' => 5],
         'terms' => ['label' => 'Terms & conditions', 'type' => 'textarea', 'maxlen' => 20000, 'rows' => 6],
         'primary_color' => ['label' => 'Primary colour', 'type' => 'color', 'help' => 'Used for the dashboard header and buttons.'],
-        'secondary_color' => ['label' => 'Secondary colour', 'type' => 'color', 'default_display' => '#C9A227'],
+        'secondary_color' => ['label' => 'Secondary colour', 'type' => 'color', 'default_display' => '#D4F26A'],
     ];
 }
 
