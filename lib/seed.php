@@ -6,9 +6,47 @@ declare(strict_types=1);
 
 function seed_amenities(): void
 {
-    $list = ['Wi-Fi', 'Air conditioning', 'Hot water', 'Private bathroom', 'Balcony', 'Mountain view', 'Garden view',
-        'Breakfast included', 'Free parking', 'Kitchen', 'Swimming pool', 'TV', 'Mini fridge', 'Tea & coffee', 'Room service'];
-    foreach ($list as $i => $name) q('INSERT IGNORE INTO amenities (name, sort_order, created_at) VALUES (?, ?, NOW())', [$name, $i]);
+    // Same list as migrations/019_inventory.sql (tests truncate tables, so they re-seed from here).
+    $list = [
+        ['Air conditioning', 'ac', 'room', 1],
+        ['Ceiling fan', 'fan', 'room', 2],
+        ['Wi-Fi', 'wifi', 'room', 3],
+        ['TV', 'tv', 'room', 4],
+        ['Mini fridge', 'fridge', 'room', 5],
+        ['Tea & coffee', 'coffee', 'room', 6],
+        ['Work desk', 'desk', 'room', 7],
+        ['In-room safe', 'safe', 'room', 8],
+        ['Wardrobe', 'wardrobe', 'room', 9],
+        ['Balcony', 'balcony', 'room', 10],
+        ['Mosquito net', 'net', 'room', 11],
+        ['Private bathroom', 'bath', 'bathroom', 20],
+        ['Hot water', 'water', 'bathroom', 21],
+        ['Bathtub', 'tub', 'bathroom', 22],
+        ['Rain shower', 'shower', 'bathroom', 23],
+        ['Toiletries', 'toiletries', 'bathroom', 24],
+        ['Hair dryer', 'dryer', 'bathroom', 25],
+        ['Mountain view', 'mountain', 'view', 30],
+        ['Garden view', 'garden', 'view', 31],
+        ['Pool view', 'pool', 'view', 32],
+        ['Sea view', 'sea', 'view', 33],
+        ['Tea estate view', 'leaf', 'view', 34],
+        ['Swimming pool', 'pool', 'property', 40],
+        ['Breakfast available', 'breakfast', 'property', 41],
+        ['Breakfast included', 'breakfast', 'property', 42],
+        ['Free parking', 'parking', 'property', 43],
+        ['Kitchen', 'kitchen', 'property', 44],
+        ['Restaurant', 'restaurant', 'property', 45],
+        ['Room service', 'bell', 'property', 46],
+        ['Laundry', 'laundry', 'property', 47],
+        ['Airport transfer', 'car', 'property', 48],
+        ['BBQ area', 'bbq', 'property', 49],
+        ['Garden', 'garden', 'property', 50],
+        ['Backup generator', 'power', 'property', 51],
+    ];
+    foreach ($list as [$name, $icon, $cat, $order]) {
+        q('INSERT INTO amenities (name, icon, category, sort_order, created_at) VALUES (?, ?, ?, ?, NOW())
+           ON DUPLICATE KEY UPDATE icon = VALUES(icon), category = VALUES(category), sort_order = VALUES(sort_order)', [$name, $icon, $cat, $order]);
+    }
 }
 
 // Returns the generated password, or null if a super admin with that email already exists.

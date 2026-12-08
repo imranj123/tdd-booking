@@ -70,6 +70,7 @@ function routes(): array
         ['GET', '/admin/plans', 'admin', 'admin/plans'],
         ['GET|POST', '/admin/plans/new', 'admin', 'admin/plan_form'],
         ['GET|POST', '/admin/plans/{id}/edit', 'admin', 'admin/plan_form'],
+        ['GET|POST', '/admin/amenities', 'admin', 'admin/amenities'],
         ['GET|POST', '/admin/domains', 'admin', 'admin/domains'],
         ['GET', '/admin/activity', 'admin', 'admin/activity'],
 
@@ -77,9 +78,14 @@ function routes(): array
         ['GET', '/dashboard/choose', 'user', 'dashboard/choose'],
         ['POST', '/dashboard/switch', 'user', 'dashboard/switch'],
         ['GET', '/dashboard/bookings', 'dashboard', 'dashboard/soon'],
-        ['GET', '/dashboard/calendar', 'dashboard', 'dashboard/soon'],
-        ['GET', '/dashboard/rooms', 'dashboard', 'dashboard/soon'],
-        ['GET', '/dashboard/rates', 'dashboard', 'dashboard/soon'],
+        ['GET|POST', '/dashboard/calendar', 'dashboard', 'dashboard/calendar', ['post_perm' => 'calendar.edit']],
+        ['GET|POST', '/dashboard/rooms', 'dashboard', 'dashboard/rooms', ['post_perm' => 'inventory.edit']],
+        ['GET|POST', '/dashboard/rooms/new', 'dashboard', 'dashboard/room_form', ['perm' => 'inventory.edit']],
+        ['GET|POST', '/dashboard/rooms/gallery', 'dashboard', 'dashboard/gallery', ['post_perm' => 'inventory.edit']],
+        ['GET|POST', '/dashboard/rooms/{id}', 'dashboard', 'dashboard/room_form', ['post_perm' => 'inventory.edit']],
+        ['GET|POST', '/dashboard/rates', 'dashboard', 'dashboard/rates', ['post_perm' => 'inventory.edit']],
+        ['GET|POST', '/dashboard/rates/seasons/new', 'dashboard', 'dashboard/season_form', ['perm' => 'inventory.edit']],
+        ['GET|POST', '/dashboard/rates/seasons/{id}', 'dashboard', 'dashboard/season_form', ['perm' => 'inventory.edit']],
         ['GET|POST', '/dashboard/settings', 'dashboard', 'dashboard/settings', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/policies', 'dashboard', 'dashboard/settings_policies', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/branding', 'dashboard', 'dashboard/settings_branding', ['perm' => 'settings.edit']],
@@ -87,6 +93,7 @@ function routes(): array
         ['GET|POST', '/dashboard/team', 'dashboard', 'dashboard/team', ['post_perm' => 'team.manage']],
 
         ['GET', '/media/logo/{id}', 'public', 'media_logo'],
+        ['GET', '/media/photos/{pid}/{file}', 'public', 'media_photo'],
         ['POST', '/_system/migrate', 'system', 'system/migrate'],
         ['POST', '/_system/seed', 'system', 'system/seed'],
     ];
@@ -94,7 +101,9 @@ function routes(): array
 
 function route_regex(string $pattern): string
 {
-    return '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>\d+)', $pattern) . '$#';
+    // {file} = a stored media file name; every other {param} is a numeric id.
+    $re = str_replace('{file}', '(?P<file>[a-z0-9-]+\.(?:webp|jpg|png))', $pattern);
+    return '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>\d+)', $re) . '$#';
 }
 
 // Runs one request and returns [status, headers, body]. Used by index.php and the tests.
@@ -129,6 +138,7 @@ function handle_request(): void
         $p = property_for_domain($host);
         if (!$p) abort(404, 'There is no booking site at this address.');
         if (preg_match('#^/media/logo/(\d+)$#', $path, $m) && (int)$m[1] === (int)$p['id']) { run_page('media_logo', ['id' => $m[1]]); return; }
+        if (preg_match(route_regex('/media/photos/{pid}/{file}'), $path, $m) && (int)$m['pid'] === (int)$p['id']) { run_page('media_photo', ['pid' => $m['pid'], 'file' => $m['file']]); return; }
         if ($path !== '/') abort(404);
         run_page('public/property', ['property' => $p]);
         return;

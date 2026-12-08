@@ -36,6 +36,9 @@ function field(string $name, array $def, $value, ?string $error = null): string
             foreach ($def['options'] as $k => $l) $opts .= '<option value="' . h($k) . '"' . ((string)$k === $val ? ' selected' : '') . '>' . h($l) . '</option>';
             $input = '<select id="' . $id . '" name="' . $n . '"' . $req . '>' . $opts . '</select>';
             break;
+        case 'date':
+            $input = '<input type="date" id="' . $id . '" name="' . $n . '" value="' . h(substr($val, 0, 10)) . '"' . $req . '>';
+            break;
         case 'time':
             $input = '<input type="time" id="' . $id . '" name="' . $n . '" value="' . h(substr($val, 0, 5)) . '"' . $req . '>';
             break;
@@ -100,6 +103,9 @@ function validate_fields(array $defs, array $names, array $in): array
                     $errors[$n] = isset($d['max']) ? "Must be between {$d['min']} and {$d['max']}." : "Must be at least {$d['min']}.";
                 }
                 $v = $type === 'int' ? (int)$v : number_format($f, $d['scale'] ?? 2, '.', '');
+                break;
+            case 'date':
+                if (!valid_date($v)) $errors[$n] = 'Enter a date like 2026-12-20.';
                 break;
             case 'time':
                 if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $v)) $errors[$n] = 'Enter a time like 14:00.';

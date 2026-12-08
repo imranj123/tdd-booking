@@ -60,5 +60,16 @@ Theme for every screen, including the future guest booking pages:
 - Mobile-first. A property's own `primary_color`/`secondary_color` replace the green/lime on its dashboard header
   and its public pages.
 
+## Inventory, rates and calendar (Session 2)
+- Rates come only from the price resolver in `lib/rates.php` (`rate_plan`, `nightly_rate`, `min_nights`):
+  season ? (weekend night and weekend_rate set ? weekend_rate : nightly_rate) : room type base_rate.
+  Minimum nights = the check-in night's season, else 1. Weekend nights: `properties.weekend_nights` (NULL = Fri + Sat).
+- Seasons may not overlap for the same room type; an "all room types" season may not overlap any season (`validate_season`).
+- Calendar = `availability_blocks`, one row per unit per night. Owners only add/remove `owner_block` / `maintenance`
+  (`block_dates`, `unblock_dates`, all or nothing). `booked` and live `booking_hold` rows are never touched there.
+  Expired holds count as free everywhere.
+- Photos: `lib/photos.php`, stored in `storage/photos/p{id}/`, served by `/media/photos/{id}/{file}` (also on custom domains).
+- Permissions: `inventory.edit` (rooms, rates, photos) = owner + manager; `calendar.edit` = all roles.
+
 ## Not built yet (later sessions)
-Guest booking flow, pricing logic, gateway checkout and payment notifications, bookings, calendar, rooms and rates screens.
+Guest booking flow, availability engine, pricing totals, holds, gateway checkout and payment notifications, bookings screen.
