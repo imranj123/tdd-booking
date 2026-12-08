@@ -117,7 +117,7 @@ function scoped_find(string $table, int $id): ?array
 
 function scoped_rows(string $table, string $where = '1 = 1', array $args = [], string $order = 'id'): array
 {
-    return rows('SELECT * FROM `' . assert_tenant_table($table) . "` WHERE property_id = ? AND ($where) ORDER BY " . ident($order), [tenant_id(), ...$args]);
+    return rows('SELECT * FROM `' . assert_tenant_table($table) . "` WHERE property_id = ? AND ($where) ORDER BY " . order_clause($order), [tenant_id(), ...$args]);
 }
 
 function scoped_count(string $table, string $where = '1 = 1', array $args = []): int
@@ -155,4 +155,11 @@ function clean_domain(string $d): string
     $d = (string)preg_replace('#^https?://#', '', $d);
     $d = explode('/', $d)[0];
     return rtrim($d, '.');
+}
+
+// "name" or "name DESC" — validated, never raw user input.
+function order_clause(string $order): string
+{
+    if (!preg_match('/^([a-z_]+)(?: (ASC|DESC))?$/', $order, $m)) throw new InvalidArgumentException('Bad ORDER BY.');
+    return '`' . $m[1] . '`' . (isset($m[2]) ? ' ' . $m[2] : '');
 }

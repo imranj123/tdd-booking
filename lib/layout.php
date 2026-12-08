@@ -149,3 +149,42 @@ function status_badge(string $status): string
     $k = ['active' => 'ok', 'draft' => '', 'suspended' => 'err', 'pending' => 'warn', 'failed' => 'err'][$status] ?? '';
     return badge(ucfirst($status), $k);
 }
+
+function settings_tabs(string $active): void
+{
+    $tabs = [];
+    if (can('settings.edit')) {
+        $tabs['/dashboard/settings'] = 'Property details';
+        $tabs['/dashboard/settings/policies'] = 'Stay & policies';
+        $tabs['/dashboard/settings/branding'] = 'Branding';
+    }
+    if (can('payments.edit')) $tabs['/dashboard/settings/payments'] = 'Payments';
+    echo '<nav class="tabs" aria-label="Settings">';
+    foreach ($tabs as $href => $label) echo '<a href="' . h($href) . '"' . ($href === $active ? ' class="on" aria-current="page"' : '') . '>' . h($label) . '</a>';
+    echo '</nav>';
+}
+
+// Shared GET/POST handling for the property settings forms.
+function property_settings_form(string $title, array $names, string $path, string $intro = ''): void
+{
+    $p = current_property();
+    $values = $p;
+    $errors = [];
+    if (is_post()) {
+        [$data, $errors] = validate_property($names, $_POST, (int)$p['id']);
+        if (!$errors) {
+            update_current_property($data);
+            $changed = array_keys(array_filter($data, fn($v, $k) => (string)$v !== (string)$p[$k], ARRAY_FILTER_USE_BOTH));
+            log_activity('settings.updated', ['property_id' => tenant_id(), 'entity_type' => 'property', 'entity_id' => tenant_id(), 'meta' => ['section' => $title, 'fields' => $changed]]);
+            flash('Saved.');
+            redirect($path);
+        }
+        $values = array_merge($values, array_intersect_key($_POST, array_flip($names)));
+    }
+    layout_start($title, ['zone' => 'dashboard', 'active' => '/dashboard/settings']);
+    page_head('Settings', $intro);
+    settings_tabs($path);
+    if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighted fields.</div>';
+    echo '<form method="post" action="' . h($path) . '" class="card form">' . csrf_field() . '<div class="grid-2">' . fields(property_defs(), $names, $values, $errors) . '</div><div class="form-actions"><button class="btn pri" type="submit">Save</button></div></form>';
+    layout_end();
+}

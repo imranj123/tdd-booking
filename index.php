@@ -15,5 +15,5 @@ try {
 }
 
 http_response_code($status);
-foreach (security_headers() + $headers as $k => $v) header($k . ': ' . $v);
+foreach ($headers + security_headers() as $k => $v) header($k . ': ' . $v);
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'HEAD') echo $body;
