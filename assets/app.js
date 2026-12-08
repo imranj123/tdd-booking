@@ -50,4 +50,73 @@
       if (c.name === 'secondary_color') document.documentElement.style.setProperty('--brand-2', c.value);
     });
   });
+
+  // Drag to reorder: [data-sortable] list of [data-id] items; on drop, posts the new order with the form named in data-sort-form.
+  document.querySelectorAll('[data-sortable]').forEach(function (list) {
+    var form = document.getElementById(list.getAttribute('data-sort-form'));
+    var dragged = null;
+    list.addEventListener('dragstart', function (e) {
+      var li = e.target.closest('[data-id]'); if (!li || li.parentElement !== list) return;
+      dragged = li; li.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', li.getAttribute('data-id')); } catch (x) {}
+    });
+    list.addEventListener('dragover', function (e) {
+      if (!dragged) return;
+      e.preventDefault();
+      var over = e.target.closest('[data-id]');
+      if (!over || over === dragged || over.parentElement !== list) return;
+      var r = over.getBoundingClientRect();
+      var after = list.classList.contains('photo-grid') ? (e.clientX - r.left) > r.width / 2 : (e.clientY - r.top) > r.height / 2;
+      list.insertBefore(dragged, after ? over.nextSibling : over);
+    });
+    list.addEventListener('dragend', function () {
+      if (!dragged) return;
+      dragged.classList.remove('dragging'); dragged = null;
+      if (!form) return;
+      form.querySelectorAll('input[name="order[]"]').forEach(function (i) { i.remove(); });
+      list.querySelectorAll(':scope > [data-id]').forEach(function (li) {
+        var i = document.createElement('input'); i.type = 'hidden'; i.name = 'order[]'; i.value = li.getAttribute('data-id'); form.appendChild(i);
+      });
+      form.submit();
+    });
+  });
+
+  // Calendar: tap a night then another to pick a range (fills the block form); tap a booked night for its summary.
+  var cal = document.querySelector('[data-calendar]');
+  if (cal) {
+    var bf = document.getElementById('block-form');
+    var pop = document.getElementById('cal-pop');
+    var anchor = null;
+    var clearSel = function () { cal.querySelectorAll('td.sel').forEach(function (td) { td.classList.remove('sel'); }); };
+    var showPop = function (data) {
+      var b = JSON.parse(data);
+      pop.querySelector('#cal-pop-ref').textContent = b.ref;
+      pop.querySelector('[data-f=guest]').textContent = b.guest + ' · ' + b.guests;
+      pop.querySelector('[data-f=dates]').textContent = b.in + ' → ' + b.out;
+      pop.querySelector('[data-f=meta]').textContent = b.status;
+      pop.hidden = false;
+      pop.querySelector('[data-pop-close]').focus();
+    };
+    if (pop) pop.querySelector('[data-pop-close]').addEventListener('click', function () { pop.hidden = true; });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop) pop.hidden = true; });
+    cal.addEventListener('click', function (e) {
+      var td = e.target.closest('td[data-date]'); if (!td) return;
+      if (td.hasAttribute('data-booking')) { showPop(td.getAttribute('data-booking')); return; }
+      if (!bf) return;
+      var unit = td.parentElement.getAttribute('data-unit');
+      var date = td.getAttribute('data-date');
+      var box = bf.querySelector('input[name="units[]"][value="' + unit + '"]');
+      if (!anchor) {
+        clearSel();
+        bf.querySelectorAll('input[name="units[]"]').forEach(function (b) { b.checked = false; });
+        anchor = date; bf.from.value = date; bf.to.value = date; td.classList.add('sel');
+      } else {
+        var a = anchor < date ? anchor : date, z = anchor < date ? date : anchor;
+        bf.from.value = a; bf.to.value = z; anchor = null;
+        td.parentElement.querySelectorAll('td[data-date]').forEach(function (c) { var d = c.getAttribute('data-date'); if (d >= a && d <= z) c.classList.add('sel'); });
+      }
+      if (box) box.checked = true;
+    });
+  }
 })();

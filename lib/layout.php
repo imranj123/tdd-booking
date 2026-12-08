@@ -29,6 +29,7 @@ function admin_nav(): array
         ['/admin', 'Dashboard', 'home'],
         ['/admin/properties', 'Properties', 'building'],
         ['/admin/plans', 'Plans', 'card'],
+        ['/admin/amenities', 'Amenities', 'tag'],
         ['/admin/domains', 'Domains', 'globe'],
         ['/admin/activity', 'Activity log', 'activity'],
     ];
@@ -39,9 +40,9 @@ function dashboard_nav(): array
     $nav = [
         ['/dashboard', 'Overview', 'home'],
         ['/dashboard/bookings', 'Bookings', 'list', true],
-        ['/dashboard/calendar', 'Calendar', 'calendar', true],
-        ['/dashboard/rooms', 'Rooms', 'bed', true],
-        ['/dashboard/rates', 'Rates', 'tag', true],
+        ['/dashboard/calendar', 'Calendar', 'calendar'],
+        ['/dashboard/rooms', 'Rooms', 'bed'],
+        ['/dashboard/rates', 'Rates', 'tag'],
     ];
     if (can('settings.edit') || can('payments.edit')) $nav[] = ['/dashboard/settings', 'Settings', 'settings'];
     $nav[] = ['/dashboard/team', 'Team', 'users'];
@@ -68,9 +69,9 @@ function layout_start(string $title, array $o = []): void
 <title><?= h($title) ?> · <?= h($p['name'] ?? 'TDD Booking') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=2">
+<link rel="stylesheet" href="/assets/app.css?v=3">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
-<script src="/assets/app.js?v=1" defer></script>
+<script src="/assets/app.js?v=2" defer></script>
 </head>
 <body class="zone-<?= h($zone) ?>">
 <?php if (!is_production() && $zone !== 'public'): ?><div class="env-bar"><?= h(strtoupper(app_env())) ?> — test data only</div><?php endif; ?>
