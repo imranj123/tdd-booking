@@ -57,6 +57,8 @@ Theme for every screen, including the future guest booking pages:
 - Deep forest green `#0E4A2F` (primary, headers), lime `#D4F26A` (accent: main call-to-action, active nav pill),
   pale green surfaces `#F4F7F1` / `#EAF2E3`, white rounded cards (18px radius), pill-shaped buttons, tabs and badges.
 - Plus Jakarta Sans; headings heavy (800) with tight letter-spacing.
+- Elegant layout: misty cream-to-green page background, frosted sidebar with grouped labels and a profile card at the
+  bottom, one floating white panel (34px radius) for the content, `.hero-card` with contour lines for overview pages.
 - Mobile-first. A property's own `primary_color`/`secondary_color` replace the green/lime on its dashboard header
   and its public pages.
 
@@ -71,5 +73,15 @@ Theme for every screen, including the future guest booking pages:
 - Photos: `lib/photos.php`, stored in `storage/photos/p{id}/`, served by `/media/photos/{id}/{file}` (also on custom domains).
 - Permissions: `inventory.edit` (rooms, rates, photos) = owner + manager; `calendar.edit` = all roles.
 
+## Guest booking (Session 3)
+- Public flow `pages/public/booking.php`: `/{slug}` (or a custom domain `/`) → search/results → `/details` → `/review/{manage_token}`.
+- Availability: `lib/availability.php` (`free_units_by_type`). Whole-property room types (`includes_all_rooms`, e.g. Entire Villa)
+  block every other unit and are blocked by any of them.
+- Pricing: `lib/pricing.php` (`price_booking`), integer cents, service charge then VAT, deposit. Never trust browser prices.
+- Holds: `create_hold()` in `lib/holds.php` — one transaction, property row locked, 15-minute `booking_hold` rows,
+  UNIQUE(unit_id, date) as the backstop. `expire_holds()` runs from cron (`bin/expire_holds.php` or POST `/_system/expire-holds`).
+- References `{CODE}-{YYMM}-{4}` without 0/O/1/I/L; `properties.code` (3–4 letters). `manage_token` for guest links.
+- Embed widget: `/widget.js` + `/widget/{slug}.json`; snippet under Settings → Website widget.
+
 ## Not built yet (later sessions)
-Guest booking flow, availability engine, pricing totals, holds, gateway checkout and payment notifications, bookings screen.
+Gateway checkout and payment notifications, emails, manage-booking page, Bookings screen.
