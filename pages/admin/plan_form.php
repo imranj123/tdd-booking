@@ -10,11 +10,13 @@ $defs = [
     'billing_type' => ['label' => 'Billing type', 'type' => 'select', 'options' => BILLING_TYPES, 'required' => true],
     'monthly_fee_lkr' => ['label' => 'Monthly fee (LKR)', 'type' => 'decimal', 'min' => 0, 'max' => 9999999999, 'help' => 'For monthly and hybrid plans.'],
     'commission_percent' => ['label' => 'Commission %', 'type' => 'decimal', 'min' => 0, 'max' => 100, 'help' => 'Of each booking total. For commission and hybrid plans.'],
+    'commission_base' => ['label' => 'Commission is charged on', 'type' => 'select', 'options' => ['excl_tax' => 'Booking total without service charge and VAT', 'incl_tax' => 'Booking total including taxes'], 'required' => true],
+    'commission_sources' => ['label' => 'Bookings that pay commission', 'type' => 'select', 'options' => ['website,manual' => 'Website and manual bookings (not OTA)', 'website' => 'Website bookings only', 'website,manual,ota' => 'All bookings, including OTA'], 'required' => true],
     'max_units' => ['label' => 'Max units', 'type' => 'int', 'min' => 1, 'max' => 100000, 'help' => 'Leave blank for unlimited.'],
     'is_active' => ['label' => 'Active (can be given to properties)', 'type' => 'checkbox'],
 ];
 $names = array_keys($defs);
-$values = $plan ?? ['billing_type' => 'monthly', 'is_active' => '1'];
+$values = $plan ?? ['billing_type' => 'monthly', 'is_active' => '1', 'commission_base' => 'excl_tax', 'commission_sources' => 'website,manual'];
 $errors = [];
 
 if (is_post()) {

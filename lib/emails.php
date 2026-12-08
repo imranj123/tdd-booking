@@ -53,6 +53,10 @@ function send_queued_email(int $id): bool
             $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ?', [$e['booking_id'], $e['property_id']]);
             $att[] = ['voucher-' . $b['reference'] . '.pdf', 'application/pdf', booking_voucher_pdf($b, booking_property($b))];
         }
+        if (!empty($e['attach_statement_id'])) {
+            $st = row('SELECT * FROM statements WHERE id = ? AND property_id = ?', [$e['attach_statement_id'], $e['property_id']]);
+            if ($st) $att[] = ['statement-' . $st['number'] . '.pdf', 'application/pdf', statement_pdf($st, row('SELECT * FROM properties WHERE id = ?', [$st['property_id']]))];
+        }
         send_mail($e['to_email'], $e['subject'], $e['html'], ['reply_to' => $e['reply_to'], 'from_name' => $e['from_name'], 'attachments' => $att]);
         q("UPDATE email_log SET status = 'sent', attempts = attempts + 1, sent_at = NOW(), error = NULL WHERE id = ?", [$id]);
         return true;

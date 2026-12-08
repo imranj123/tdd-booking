@@ -27,7 +27,7 @@ function icon(string $name): string
 function admin_nav(): array
 {
     return [
-        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity']],
+        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/billing', 'Billing', 'card']],
         'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity']],
     ];
 }
@@ -39,7 +39,7 @@ function dashboard_nav(): array
     $account[] = ['/dashboard/team', 'Team', 'users'];
     return [
         'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar']],
-        'Property' => [['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag']],
+        'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag']], can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', 'TDD billing', 'card']] : []),
         'Account' => $account,
     ];
 }
@@ -64,7 +64,7 @@ function layout_start(string $title, array $o = []): void
 <title><?= h($title) ?> · <?= h($p['name'] ?? 'TDD Booking') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=5">
+<link rel="stylesheet" href="/assets/app.css?v=6">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
 <script src="/assets/app.js?v=4" defer></script>
 </head>
@@ -113,6 +113,7 @@ function layout_start(string $title, array $o = []): void
   <main class="main" id="main">
   <?php if ($zone === 'dashboard' && !empty(ctx()['acting_as_admin'])): ?><div class="flash info">You're viewing this property as super admin. <a href="/admin/properties/<?= (int)$p['id'] ?>">Back to admin</a></div><?php endif; ?>
   <?php if ($zone === 'dashboard' && $p && $p['status'] !== 'active'): ?><div class="flash warn">This property is <b><?= h($p['status']) ?></b>, so its booking page isn't public. TDD will switch it on when you're ready.</div><?php endif; ?>
+  <?php if ($zone === 'dashboard' && $p && ($od = property_overdue_statements((int)$p['id']))): ?><div class="flash warn" role="alert">Your TDD statement <?= h($od[0]['number']) ?> is more than 30 days overdue.<?= booking_page_suspended($p) ? ' <b>Your booking page is closed to new online bookings until it is paid.</b>' : '' ?> <?php if (can('reports.view')): ?><a href="/dashboard/billing/<?= (int)$od[0]['id'] ?>">View statement</a><?php endif; ?></div><?php endif; ?>
 <?php else: ?>
 <main class="bare <?= $zone === 'public' ? 'public' : '' ?>">
 <?php endif; ?>

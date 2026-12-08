@@ -103,6 +103,14 @@ function routes(): array
         ['POST', '/_system/seed', 'system', 'system/seed'],
         ['POST', '/_system/expire-holds', 'system', 'system/expire_holds'],
         ['POST', '/payments/payhere/notify', 'webhook', 'webhook_payhere'],
+        ['POST', '/_system/daily', 'system', 'system/daily'],
+        ['GET', '/dashboard/reports', 'dashboard', 'dashboard/reports', ['perm' => 'reports.view']],
+        ['GET', '/dashboard/billing', 'dashboard', 'dashboard/billing', ['perm' => 'reports.view']],
+        ['GET', '/dashboard/billing/{id}', 'dashboard', 'dashboard/billing', ['perm' => 'reports.view']],
+        ['GET', '/dashboard/billing/{id}/pdf', 'dashboard', 'dashboard/billing', ['perm' => 'reports.view', 'pdf' => true]],
+        ['GET|POST', '/admin/billing', 'admin', 'admin/billing'],
+        ['GET|POST', '/admin/billing/{id}', 'admin', 'admin/statement'],
+        ['GET', '/admin/billing/{id}/pdf', 'admin', 'admin/statement', ['pdf' => true]],
         ['GET', '/widget.js', 'public', 'widget_js'],
         ['GET', '/widget/{slug}.json', 'public', 'widget_json'],
         ['GET|POST', '/dashboard/settings/widget', 'dashboard', 'dashboard/settings_widget', ['perm' => 'settings.edit']],
@@ -170,7 +178,7 @@ function handle_request(): void
         if ($method === 'POST' && !in_array($zone, ['system', 'webhook'], true)) check_csrf();
         if (!empty($opts['perm']) && !can($opts['perm'])) abort(403, 'Your role on this property can\'t open this page.');
         if ($method === 'POST' && !empty($opts['post_perm']) && !can($opts['post_perm'])) abort(403, 'Only the property owner can do this.');
-        run_page($page, $params + ($opts['csv'] ?? false ? ['csv' => true] : []));
+        run_page($page, $params + array_intersect_key($opts, ['csv' => 1, 'pdf' => 1]));
         return;
     }
 

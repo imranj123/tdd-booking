@@ -48,6 +48,15 @@ $foot = function () use ($p): void { ?>
   <footer class="public-foot">Secure booking with <?= h($p['name']) ?> · powered by <b>The Difference Digital</b></footer>
 <?php layout_end(); };
 
+// Closed for new online bookings (TDD statement overdue > 30 days and the platform setting is on). Existing guest links keep working.
+if (($sub === '' || $sub === 'details') && booking_page_suspended($p)) {
+    $head($p['name']); ?>
+  <section class="card"><h1 class="g-title"><?= h($p['name']) ?></h1><p>Online booking is not available right now. Please contact us directly to book.</p><?php $contact(); ?></section>
+<?php
+    $foot();
+    return;
+}
+
 /* ======================= Details: guest form and hold ======================= */
 if ($sub === 'details') {
     [$search, $serr] = validate_search($p, $_GET);
