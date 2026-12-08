@@ -7,6 +7,7 @@ declare(strict_types=1);
 const PAYMENT_GATEWAYS = [
     'payhere' => [
         'name' => 'PayHere',
+        'checkout' => true,
         'about' => 'Sri Lankan cards, bank apps, eZ Cash, mCash and Genie. Settles to your bank in LKR.',
         'modes' => true,
         'fields' => [
@@ -51,7 +52,18 @@ const PAYMENT_GATEWAYS = [
             'client_secret' => ['label' => 'Client secret', 'secret' => true, 'required' => true],
         ],
     ],
+    'pay_at_property' => [
+        'name' => 'Pay at the property',
+        'about' => 'No online payment: guests pay when they arrive. You approve each booking, or switch on auto-confirm under Stay & policies.',
+        'modes' => false,
+        'manual' => true,
+        'checkout' => true,
+        'fields' => [
+            'instructions' => ['label' => 'Note for guests', 'type' => 'textarea', 'maxlen' => 1000, 'help' => 'E.g. "Cash, card or bank transfer on arrival."'],
+        ],
+    ],
     'bank_transfer' => [
+        'checkout' => true,
         'name' => 'Bank transfer',
         'about' => 'Guests transfer the deposit themselves; you confirm the booking when it arrives. These details are shown to guests.',
         'modes' => false,

@@ -7,9 +7,9 @@ const ROLE_LABELS = ['owner' => 'Owner', 'manager' => 'Manager', 'front_desk' =>
 
 // What each property role may do. Super admins acting in a dashboard count as owner.
 const ROLE_PERMS = [
-    'owner' => ['settings.edit', 'payments.edit', 'team.manage', 'inventory.edit', 'calendar.edit'],
-    'manager' => ['settings.edit', 'payments.edit', 'inventory.edit', 'calendar.edit'],
-    'front_desk' => ['calendar.edit'],
+    'owner' => ['settings.edit', 'payments.edit', 'team.manage', 'inventory.edit', 'calendar.edit', 'bookings.manage', 'bookings.override'],
+    'manager' => ['settings.edit', 'payments.edit', 'inventory.edit', 'calendar.edit', 'bookings.manage', 'bookings.override'],
+    'front_desk' => ['calendar.edit', 'bookings.manage'],
 ];
 
 // Slugs that can never belong to a property (they are app paths).
@@ -18,7 +18,7 @@ const RESERVED_SLUGS = ['admin', 'dashboard', 'login', 'logout', 'invite', 'acco
 
 // Every table that belongs to one property. Queries on these must filter by property_id.
 const TENANT_TABLES = ['property_domains', 'property_payment_gateways', 'property_users', 'room_types', 'units',
-    'room_type_photos', 'property_photos', 'room_type_amenities', 'rate_seasons', 'availability_blocks', 'bookings', 'booking_rooms', 'payments'];
+    'room_type_photos', 'property_photos', 'room_type_amenities', 'rate_seasons', 'availability_blocks', 'bookings', 'booking_rooms', 'payments', 'booking_notes', 'email_log'];
 
 /* ---------- Host / tenant resolution ---------- */
 

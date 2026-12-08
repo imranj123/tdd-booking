@@ -50,7 +50,7 @@ $enabled = enabled_gateway_names($gateways);
 ?>
   <details class="card gateway" id="g-<?= h($key) ?>"<?= $openGateway === $key ? ' open' : '' ?>>
     <summary>
-      <span class="gw-name"><b><?= h($g['name']) ?></b><small class="muted"><?= h($g['about']) ?></small></span>
+      <span class="gw-name"><b><?= h($g['name']) ?></b><?= empty($g['checkout']) ? ' ' . badge('Checkout coming later') : '' ?><small class="muted"><?= h($g['about']) ?></small></span>
       <?php if ($row && $row['is_enabled']): ?><?= badge($g['modes'] && $row['mode'] === 'sandbox' ? 'On · test' : 'On', $g['modes'] && $row['mode'] === 'sandbox' ? 'warn' : 'ok') ?><?php elseif ($row): ?><?= badge('Off') ?><?php else: ?><?= badge('Not set up') ?><?php endif; ?>
     </summary>
     <form method="post" action="/dashboard/settings/payments?g=<?= h($key) ?>" class="form" autocomplete="off">

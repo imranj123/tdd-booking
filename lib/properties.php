@@ -8,7 +8,7 @@ const PROPERTY_GROUPS = [
     'basics' => ['name', 'slug', 'code', 'type', 'status', 'plan_id'],
     'contact' => ['email', 'phone', 'whatsapp', 'address', 'city', 'district', 'country', 'latitude', 'longitude', 'description'],
     'stay' => ['check_in_time', 'check_out_time', 'currency', 'timezone'],
-    'policies' => ['vat_percent', 'service_charge_percent', 'deposit_type', 'deposit_percent', 'cancellation_policy', 'terms'],
+    'policies' => ['vat_percent', 'service_charge_percent', 'deposit_type', 'deposit_percent', 'auto_confirm_pay_at_property', 'guest_cancel_days', 'cancellation_policy', 'terms'],
     'branding' => ['primary_color', 'secondary_color'],
 ];
 
@@ -41,6 +41,8 @@ function property_defs(): array
         'service_charge_percent' => ['label' => 'Service charge %', 'type' => 'decimal', 'min' => 0, 'max' => 100, 'required' => true],
         'deposit_type' => ['label' => 'Payment at booking', 'type' => 'select', 'options' => DEPOSIT_TYPES, 'required' => true],
         'deposit_percent' => ['label' => 'Deposit %', 'type' => 'decimal', 'min' => 1, 'max' => 100, 'help' => 'Only used for a percentage deposit.'],
+        'auto_confirm_pay_at_property' => ['label' => 'Confirm "pay at property" bookings automatically', 'type' => 'checkbox', 'help' => 'Off: you approve each one in Bookings.'],
+        'guest_cancel_days' => ['label' => 'Guests can cancel online until (days before check-in)', 'type' => 'int', 'min' => 0, 'max' => 365, 'help' => 'Leave empty if guests must contact you to cancel.'],
         'cancellation_policy' => ['label' => 'Cancellation policy', 'type' => 'textarea', 'maxlen' => 5000, 'rows' => 5],
         'terms' => ['label' => 'Terms & conditions', 'type' => 'textarea', 'maxlen' => 20000, 'rows' => 6],
         'primary_color' => ['label' => 'Primary colour', 'type' => 'color', 'help' => 'Used for the dashboard header and buttons.'],
