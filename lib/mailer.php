@@ -2,17 +2,23 @@
 declare(strict_types=1);
 
 // MAIL_DRIVER: smtp (send), log (write to storage/logs/mail.log), array (tests: kept in memory).
-function send_mail(string $to, string $subject, string $html): void
+// $opts: reply_to, from_name, attachments [[name, mime, data], ...]
+function send_mail(string $to, string $subject, string $html, array $opts = []): void
 {
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Bad recipient address.');
+    if (isset($opts['reply_to']) && !filter_var($opts['reply_to'], FILTER_VALIDATE_EMAIL)) unset($opts['reply_to']);
     $driver = env('MAIL_DRIVER', 'log');
-    if ($driver === 'array') { $GLOBALS['__mail'][] = ['to' => $to, 'subject' => $subject, 'html' => $html]; return; }
+    if ($driver === 'array') {
+        if (!empty($GLOBALS['__mail_fail'])) throw new RuntimeException('The email could not be sent: test failure');
+        $GLOBALS['__mail'][] = ['to' => $to, 'subject' => $subject, 'html' => $html] + $opts;
+        return;
+    }
     if ($driver === 'log') {
         @file_put_contents(storage_path('logs') . '/mail.log', '[' . now() . "] To: $to | $subject\n" . strip_tags(str_replace(['<br>', '</p>'], "\n", $html)) . "\n\n", FILE_APPEND | LOCK_EX);
         return;
     }
     try {
-        smtp_send($to, $subject, $html);
+        smtp_send($to, $subject, $html, $opts);
     } catch (Throwable $e) {
         error_log('[tdd-booking mail] ' . $e->getMessage());
         throw new RuntimeException('The email could not be sent: ' . $e->getMessage());
@@ -27,7 +33,7 @@ function mail_layout(string $title, string $bodyHtml, ?string $button = null, ?s
         . $bodyHtml . $btn . '<p style="color:#9ca3af;font-size:12px;margin-top:32px">The Difference Digital · booking.thedifferencedigital.com</p></div>';
 }
 
-function smtp_send(string $to, string $subject, string $html): void
+function smtp_send(string $to, string $subject, string $html, array $opts = []): void
 {
     $host = (string)env('MAIL_HOST');
     $port = (int)env('MAIL_PORT', '465');
@@ -68,15 +74,7 @@ function smtp_send(string $to, string $subject, string $html): void
     $boundary = 'b' . random_token(8);
     $text = html_entity_decode(strip_tags(str_replace(['<br>', '</p>', '</h1>'], "\n", $html)), ENT_QUOTES, 'UTF-8');
     $enc64 = fn(string $x) => '=?UTF-8?B?' . base64_encode($x) . '?=';
-    $msg = implode("\r\n", [
-        'From: ' . $enc64((string)env('MAIL_FROM_NAME', 'TDD Booking')) . " <$from>",
-        "To: <$to>",
-        'Subject: ' . $enc64($subject),
-        'Date: ' . date('r'),
-        'Message-ID: <' . random_token(12) . '@' . substr(strrchr($from, '@') ?: '@localhost', 1) . '>',
-        'MIME-Version: 1.0',
-        "Content-Type: multipart/alternative; boundary=\"$boundary\"",
-        '',
+    $alt = implode("\r\n", [
         "--$boundary",
         'Content-Type: text/plain; charset=UTF-8',
         'Content-Transfer-Encoding: base64',
@@ -89,6 +87,29 @@ function smtp_send(string $to, string $subject, string $html): void
         rtrim(chunk_split(base64_encode($html), 76, "\r\n")),
         "--$boundary--",
     ]);
+    $headers = [
+        'From: ' . $enc64((string)($opts['from_name'] ?? env('MAIL_FROM_NAME', 'TDD Booking'))) . " <$from>",
+        "To: <$to>",
+        'Subject: ' . $enc64($subject),
+        'Date: ' . date('r'),
+        'Message-ID: <' . random_token(12) . '@' . substr(strrchr($from, '@') ?: '@localhost', 1) . '>',
+        'MIME-Version: 1.0',
+    ];
+    if (!empty($opts['reply_to'])) $headers[] = 'Reply-To: <' . $opts['reply_to'] . '>';
+    if (empty($opts['attachments'])) {
+        $msg = implode("\r\n", array_merge($headers, ["Content-Type: multipart/alternative; boundary=\"$boundary\"", '', $alt]));
+    } else {
+        $mixed = 'm' . random_token(8);
+        $parts = ["--$mixed", "Content-Type: multipart/alternative; boundary=\"$boundary\"", '', $alt];
+        foreach ($opts['attachments'] as [$name, $mime, $data]) {
+            $name = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)$name);
+            $parts = array_merge($parts, ["--$mixed", "Content-Type: $mime; name=\"$name\"", 'Content-Transfer-Encoding: base64',
+                "Content-Disposition: attachment; filename=\"$name\"", '', rtrim(chunk_split(base64_encode((string)$data), 76, "\r\n"))]);
+        }
+        $parts[] = "--$mixed--";
+        $msg = implode("\r\n", array_merge($headers, ["Content-Type: multipart/mixed; boundary=\"$mixed\"", ''], $parts));
+    }
+    $msg = (string)preg_replace('/^\./m', '..', $msg); // SMTP dot-stuffing
     fwrite($s, $msg . "\r\n.\r\n");
     $r = $read();
     if ((int)substr($r, 0, 3) !== 250) throw new RuntimeException('Mail server rejected the message: ' . trim($r));

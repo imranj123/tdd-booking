@@ -5,4 +5,5 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit;
 require dirname(__DIR__) . '/lib/bootstrap.php';
 $r = expire_holds();
+$sent = retry_email_queue();
 echo date('c') . " expired holds: {$r['rows']} nights, {$r['bookings']} bookings\n";
