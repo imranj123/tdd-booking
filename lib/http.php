@@ -96,13 +96,17 @@ function routes(): array
         ['GET', '/media/photos/{pid}/{file}', 'public', 'media_photo'],
         ['POST', '/_system/migrate', 'system', 'system/migrate'],
         ['POST', '/_system/seed', 'system', 'system/seed'],
+        ['POST', '/_system/expire-holds', 'system', 'system/expire_holds'],
+        ['GET', '/widget.js', 'public', 'widget_js'],
+        ['GET', '/widget/{slug}.json', 'public', 'widget_json'],
+        ['GET|POST', '/dashboard/settings/widget', 'dashboard', 'dashboard/settings_widget', ['perm' => 'settings.edit']],
     ];
 }
 
 function route_regex(string $pattern): string
 {
     // {file} = a stored media file name; every other {param} is a numeric id.
-    $re = str_replace('{file}', '(?P<file>[a-z0-9-]+\.(?:webp|jpg|png))', $pattern);
+    $re = str_replace(['.', '{file}', '{slug}'], ['\.', '(?P<file>[a-z0-9-]+\.(?:webp|jpg|png))', '(?P<slug>[a-z0-9-]+)'], $pattern);
     return '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>\d+)', $re) . '$#';
 }
 
@@ -139,8 +143,8 @@ function handle_request(): void
         if (!$p) abort(404, 'There is no booking site at this address.');
         if (preg_match('#^/media/logo/(\d+)$#', $path, $m) && (int)$m[1] === (int)$p['id']) { run_page('media_logo', ['id' => $m[1]]); return; }
         if (preg_match(route_regex('/media/photos/{pid}/{file}'), $path, $m) && (int)$m['pid'] === (int)$p['id']) { run_page('media_photo', ['pid' => $m['pid'], 'file' => $m['file']]); return; }
-        if ($path !== '/') abort(404);
-        run_page('public/property', ['property' => $p]);
+        if (!preg_match('#^/(details|review/[a-f0-9]{48})?$#', $path, $m)) abort(404);
+        run_page('public/booking', ['property' => $p, 'base' => '', 'sub' => $m[1] ?? '']);
         return;
     }
 
@@ -165,8 +169,8 @@ function handle_request(): void
     }
 
     // 3. booking.thedifferencedigital.com/{slug} → property's public booking page.
-    if (preg_match('#^/([a-z0-9-]+)$#', $path, $m) && ($p = property_for_slug($m[1]))) {
-        run_page('public/property', ['property' => $p]);
+    if (preg_match('#^/([a-z0-9-]+)(?:/(details|review/[a-f0-9]{48}))?$#', $path, $m) && ($p = property_for_slug($m[1]))) {
+        run_page('public/booking', ['property' => $p, 'base' => '/' . $m[1], 'sub' => $m[2] ?? '']);
         return;
     }
     abort(404);
