@@ -48,7 +48,7 @@ function generate_statement(array $p, string $month): ?array
     $pdo->beginTransaction();
     try {
         if (!$st) {
-            $id = insert('statements', ['property_id' => $p['id'], 'period_month' => $month, 'plan_snapshot' => e_json($plan), 'currency' => $p['currency'],
+            $id = insert('statements', ['property_id' => $p['id'], 'period_month' => $month, 'plan_snapshot' => e_json($plan), 'currency' => 'LKR', // statements are always in LKR
                 'status' => 'draft', 'created_at' => now(), 'updated_at' => now()]);
             $st = row('SELECT * FROM statements WHERE id = ?', [$id]);
             log_activity('statement.generated', ['property_id' => (int)$p['id'], 'user_id' => current_user()['id'] ?? null, 'entity_type' => 'statement', 'entity_id' => $id, 'meta' => ['period' => $month]]);
