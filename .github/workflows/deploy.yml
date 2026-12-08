@@ -65,7 +65,11 @@ jobs:
       - name: Safety check — FTP folder must be the booking subdomain
         if: env.FTP_SERVER != ''
         run: |
-          LIST=$(curl -sS --ssl-reqd --max-time 60 -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/" --list-only | tr -d '\r' || true)
+          if ! RAW=$(curl -sS --ssl-reqd --max-time 60 -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/" --list-only); then
+            echo "::error::Could not list the FTP folder over verified TLS, so nothing was uploaded. If the error above says the certificate doesn't match, set the FTP_SERVER secret to the hostname on the server's certificate (your hosting server's name, not ftp.yourdomain)."
+            exit 1
+          fi
+          LIST=$(echo "$RAW" | tr -d '\r')
           echo "FTP folder contains: $(echo "$LIST" | tr '\n' ' ')"
           if echo "$LIST" | grep -qxE 'wp-config\.php|wp-content|wp-admin|public_html|mail|etc|\.cpanel|ssl'; then
             echo "::error::This FTP account opens your account root or a WordPress site, not the booking subdomain folder. Change the FTP account's directory in cPanel. Nothing was uploaded."
