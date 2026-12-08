@@ -315,7 +315,7 @@ function test_ical_export_token_security_and_regeneration(): void
     assert_status(404, http('GET', '/ical/' . $c['id'] . '.ics'));
     $old = $c['export_token'];
     act_as(owner_of($p), $p);
-    http('POST', '/dashboard/channels', ['do' => 'token', 'connection_id' => $c['id']]);
+    http('POST', '/dashboard/channels', ['do' => 'token', 'connection_id' => (string)$c['id']]);
     $new = (string)val('SELECT export_token FROM calendar_connections WHERE id = ?', [$c['id']]);
     assert_true($new !== $old);
     assert_status(404, http('GET', "/ical/$old.ics"));
@@ -382,14 +382,14 @@ function test_ical_channels_page_add_and_sync(): void
     assert_contains('iCal is not instant', $page);
     assert_contains('Booking.com', $page);
     assert_contains('Airbnb', $page);
-    $res = http('POST', '/dashboard/channels', ['do' => 'add', 'unit_id' => $u1, 'channel' => 'booking_com', 'import_url' => 'https://admin.booking.com/d.ics']);
+    $res = http('POST', '/dashboard/channels', ['do' => 'add', 'unit_id' => (string)$u1, 'channel' => 'booking_com', 'import_url' => 'https://admin.booking.com/d.ics']);
     assert_eq(302, $res['status']);
     assert_eq([ic_day(10) => 'ota_block'], ic_blocks($u1));
     $c = row('SELECT * FROM calendar_connections WHERE property_id = ?', [$p['id']]);
     $page = http('GET', '/dashboard/channels')['body'];
     assert_contains(ical_export_url($c), $page);
     assert_not_contains('admin.booking.com/d.ics', $page, 'import URL is never shown back');
-    assert_eq(302, http('POST', '/dashboard/channels', ['do' => 'sync', 'connection_id' => $c['id']])['status']);
+    assert_eq(302, http('POST', '/dashboard/channels', ['do' => 'sync', 'connection_id' => (string)$c['id']])['status']);
     // Calendar shows the OTA colour.
     assert_contains('c-ota_block', http('GET', '/dashboard/calendar?start=' . ic_day(9))['body']);
 }
@@ -406,13 +406,13 @@ function test_ical_tenant_isolation(): void
     $uB = make_unit($b, $rtB, 'B1');
     act_as(owner_of($b), $b);
     assert_not_contains($cA['export_token'], http('GET', '/dashboard/channels')['body']);
-    foreach (['sync', 'token', 'pause', 'delete'] as $do) http('POST', '/dashboard/channels', ['do' => $do, 'connection_id' => $cA['id']]);
+    foreach (['sync', 'token', 'pause', 'delete'] as $do) http('POST', '/dashboard/channels', ['do' => $do, 'connection_id' => (string)$cA['id']]);
     $still = ical_connection((int)$a['id'], (int)$cA['id']);
     assert_eq([$cA['export_token'], 1], [$still['export_token'], (int)$still['is_active']]);
     assert_status(404, http('GET', '/dashboard/channels/events/' . $evA));
     assert_status(404, http('POST', '/dashboard/channels/events/' . $evA, ['guest_name' => 'X', 'total' => '1.00']));
     // B can't attach a connection to A's unit.
-    http('POST', '/dashboard/channels', ['do' => 'add', 'unit_id' => $uA, 'channel' => 'airbnb', 'import_url' => '']);
+    http('POST', '/dashboard/channels', ['do' => 'add', 'unit_id' => (string)$uA, 'channel' => 'airbnb', 'import_url' => '']);
     assert_eq(0, (int)val('SELECT COUNT(*) FROM calendar_connections WHERE property_id = ?', [$b['id']]));
     assert_eq(1, count(ic_blocks($uA)));
 }

@@ -102,8 +102,8 @@ function ical_date(array $prop, DateTimeZone $zone): ?string
 function ical_url_error(string $url, bool $resolve = true): ?string
 {
     $parts = parse_url(trim($url));
+    if ($parts && !empty($parts['scheme']) && !in_array(strtolower($parts['scheme']), ['http', 'https'], true)) return 'Only http and https calendar links work.';
     if (!$parts || empty($parts['scheme']) || empty($parts['host'])) return 'Paste the full calendar link, starting with https://';
-    if (!in_array(strtolower($parts['scheme']), ['http', 'https'], true)) return 'Only http and https calendar links work.';
     if (isset($parts['user']) || isset($parts['pass'])) return 'Calendar links with a user name or password are not allowed.';
     if (isset($parts['port']) && !in_array((int)$parts['port'], [80, 443, 8080, 8443], true)) return 'That calendar link uses a port we can\'t reach.';
     $host = strtolower(trim($parts['host'], '[]'));
