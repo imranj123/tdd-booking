@@ -77,16 +77,6 @@ function test_units_add_and_unique_names(): void
     assert_contains('1 active unit', http('GET', '/dashboard/rooms')['body']);
 }
 
-function test_plan_unit_limit_is_enforced(): void
-{
-    $plan = insert('plans', ['name' => 'Tiny', 'billing_type' => 'monthly', 'max_units' => 1, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-    $p = make_property(['plan_id' => $plan]);
-    $rt = make_room_type($p, 'Suite');
-    make_unit($p, $rt, 'Suite 1');
-    act_as(owner_of($p), $p);
-    assert_contains('Your plan allows 1 units', http('POST', "/dashboard/rooms/$rt", ['do' => 'unit_add', 'name' => 'Suite 2', 'status' => 'active'])['body']);
-}
-
 function test_unit_to_maintenance_with_future_booking_needs_confirmation(): void
 {
     $p = make_property();

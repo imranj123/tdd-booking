@@ -68,7 +68,6 @@ if (is_post()) {
         if ($name === '' || mb_strlen($name) > 100) $unitError = 'Give the unit a name or number (up to 100 characters).';
         elseif (!isset(UNIT_STATUSES[$status])) $unitError = 'Choose a status.';
         elseif (val('SELECT id FROM units WHERE property_id = ? AND name = ? AND id <> ?', [$pid, $name, $unit['id'] ?? 0])) $unitError = "Another unit is already called \"$name\".";
-        elseif (!$unit && ($limit = unit_limit($pid)) !== null && scoped_count('units', "status <> 'inactive'") >= $limit) $unitError = "Your plan allows $limit units. Ask TDD to change your plan to add more.";
         if (!$unitError && $unit && $status !== 'active' && $unit['status'] === 'active' && post('confirm') !== '1'
             && ($n = future_bookings_for_unit($pid, (int)$unit['id'])) > 0) {
             $pendingUnit = ['unit' => $unit, 'name' => $name, 'status' => $status, 'count' => $n];

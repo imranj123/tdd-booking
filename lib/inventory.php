@@ -70,13 +70,6 @@ function active_unit_count(int $propertyId, ?int $roomTypeId = null): int
         $roomTypeId ? [$propertyId, $roomTypeId] : [$propertyId]);
 }
 
-// Plan limit on units (plans.max_units, NULL = unlimited). Returns the limit or null.
-function unit_limit(int $propertyId): ?int
-{
-    $v = val('SELECT pl.max_units FROM properties p JOIN plans pl ON pl.id = p.plan_id WHERE p.id = ?', [$propertyId]);
-    return $v === null || $v === false ? null : (int)$v;
-}
-
 function amenities_grouped(bool $activeOnly = true): array
 {
     $out = [];
