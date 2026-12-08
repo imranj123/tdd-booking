@@ -45,7 +45,7 @@ $bookings = [];
 if ($bookingIds) {
     $ids = array_keys($bookingIds);
     $in = implode(',', array_fill(0, count($ids), '?'));
-    foreach (rows("SELECT id, reference, guest_name, check_in, check_out, status, adults, children FROM bookings WHERE property_id = ? AND id IN ($in)", [$pid, ...$ids]) as $b) $bookings[(int)$b['id']] = $b;
+    foreach (rows("SELECT id, reference, guest_name, check_in, check_out, status, awaiting_approval, adults, children FROM bookings WHERE property_id = ? AND id IN ($in)", [$pid, ...$ids]) as $b) $bookings[(int)$b['id']] = $b;
 }
 $stateLabel = ['available' => 'Available', 'owner_block' => 'Owner block', 'maintenance' => 'Maintenance', 'booking_hold' => 'On hold (checkout in progress)', 'booked' => 'Booked'];
 $weekend = weekend_nights($p);
@@ -100,7 +100,7 @@ page_head('Calendar', $edit ? 'Tap a night, then another night, to pick a range.
                 . ($b ? ' — ' . $b['reference'] . ', ' . $b['guest_name'] . ' (' . date('j M', strtotime($b['check_in'])) . ' – ' . date('j M', strtotime($b['check_out'])) . ')' : '');
             $cls = 'c-' . $state . ($u['status'] !== 'active' ? ' c-off' : '') . ($d === $today ? ' today' : '');
             $data = ' data-date="' . h($d) . '"';
-            if ($b) $data .= ' data-booking="' . h(e_json(['ref' => $b['reference'], 'guest' => $b['guest_name'], 'in' => nice_date($b['check_in']), 'out' => nice_date($b['check_out']), 'status' => ucfirst(str_replace('_', ' ', $b['status'])), 'guests' => $b['adults'] . ' adults' . ($b['children'] ? ', ' . $b['children'] . ' children' : '')])) . '"'; ?>
+            if ($b) $data .= ' data-booking="' . h(e_json(['id' => (int)$b['id'], 'ref' => $b['reference'], 'guest' => $b['guest_name'], 'in' => nice_date($b['check_in']), 'out' => nice_date($b['check_out']), 'status' => booking_status_label($b), 'guests' => $b['adults'] . ' adults' . ($b['children'] ? ', ' . $b['children'] . ' children' : '')])) . '"'; ?>
           <td class="<?= h($cls) ?>"<?= $data ?> title="<?= h($title) ?>"><?php if ($edit || $b): ?><button type="button" aria-label="<?= h($title) ?>"></button><?php else: ?><span class="sr-only"><?= h($stateLabel[$state]) ?></span><?php endif; ?></td>
         <?php endforeach; ?>
       </tr>
@@ -112,7 +112,7 @@ page_head('Calendar', $edit ? 'Tap a night, then another night, to pick a range.
 
 <div class="cal-pop" id="cal-pop" role="dialog" aria-modal="false" aria-labelledby="cal-pop-ref" hidden>
   <button type="button" class="icon-btn cal-pop-x" data-pop-close aria-label="Close">×</button>
-  <p class="muted small">Booking</p><h3 id="cal-pop-ref"></h3><p data-f="guest"></p><p class="small" data-f="dates"></p><p class="small" data-f="meta"></p>
+  <p class="muted small">Booking</p><h3 id="cal-pop-ref"></h3><p data-f="guest"></p><p class="small" data-f="dates"></p><p class="small" data-f="meta"></p><a class="btn pri" data-f="link" href="/dashboard/bookings">Open booking</a>
 </div>
 
 <?php if ($edit): ?>

@@ -1,0 +1,180 @@
+<?php
+declare(strict_types=1);
+
+// One booking: details, payments, notes, emails and actions (route post_perm = bookings.manage).
+$pid = tenant_id();
+$p = current_property();
+$b = scoped_find('bookings', (int)$params['id']);
+if (!$b) abort(404);
+$self = '/dashboard/bookings/' . (int)$b['id'];
+$today = property_today($p);
+$uid = (int)current_user()['id'];
+
+if (is_post()) {
+    $do = post('do');
+    $log = fn(string $a, array $m = []) => log_activity($a, ['property_id' => $pid, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference']] + $m]);
+    switch ($do) {
+        case 'approve':
+            if ($b['status'] === 'pending' && $b['awaiting_approval']) {
+                confirm_booking($b, ['method' => $b['payment_method'] ?: 'manual']) ? flash('Booking confirmed. The guest has been emailed.') : flash('The rooms are no longer free, so this booking could not be confirmed.', 'err');
+            }
+            break;
+        case 'resolve_conflict': // payment_conflict → try to confirm again (e.g. after moving another booking)
+            if ($b['status'] === 'payment_conflict') {
+                confirm_booking($b, ['method' => $b['payment_method'] ?: 'payhere']) ? flash('Booking confirmed.') : flash('The rooms are still taken. Contact the guest to move or refund them.', 'err');
+            }
+            break;
+        case 'decline':
+        case 'cancel':
+            if (in_array($b['status'], ['pending', 'confirmed', 'payment_conflict'], true)) {
+                $reason = mb_substr(post('reason'), 0, 255);
+                if ($reason === '') { flash('Enter a reason for cancelling.', 'err'); break; }
+                cancel_booking($b, 'property', $reason);
+                flash('Booking cancelled and its dates are free again.' . (to_cents($b['amount_paid']) > 0 ? ' Refunds are made by you directly with the guest.' : ''));
+            }
+            break;
+        case 'check_in':
+            if ($b['status'] === 'confirmed' && $b['check_in'] <= $today) {
+                update_where('bookings', ['status' => 'checked_in', 'checked_in_at' => now(), 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
+                $log('booking.checked_in');
+                flash('Guest checked in.');
+            } else flash('Only confirmed bookings can be checked in, from the check-in date.', 'err');
+            break;
+        case 'check_out':
+            if ($b['status'] === 'checked_in') {
+                update_where('bookings', ['status' => 'checked_out', 'checked_out_at' => now(), 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
+                $log('booking.checked_out');
+                flash('Guest checked out.');
+            }
+            break;
+        case 'no_show':
+            if ($b['status'] === 'confirmed' && $b['check_in'] <= $today) {
+                release_booking($b, 'no_show');
+                $log('booking.no_show');
+                flash('Marked as no-show. The remaining nights are free again.');
+            }
+            break;
+        case 'payment':
+            $amount = post('amount');
+            $method = post('method');
+            if (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount) || to_cents($amount) <= 0) { flash('Enter the amount received.', 'err'); break; }
+            if (!isset(MANUAL_PAYMENT_METHODS[$method])) { flash('Choose how it was paid.', 'err'); break; }
+            record_payment($b, from_cents(to_cents($amount)), $method, mb_substr(post('note'), 0, 255) ?: null, $uid);
+            flash('Payment recorded.');
+            break;
+        case 'note':
+            $body = mb_substr(post('body'), 0, 2000);
+            if ($body !== '') { scoped_insert('booking_notes', ['booking_id' => $b['id'], 'user_id' => $uid, 'body' => $body, 'created_at' => now()]); $log('booking.note_added'); }
+            break;
+        case 'resend':
+            queue_guest_email($b, in_array($b['status'], ['confirmed', 'checked_in', 'checked_out'], true) ? 'confirmation' : 'request_received');
+            $log('booking.email_resent');
+            flash('Email sent to the guest.');
+            break;
+    }
+    redirect($self);
+}
+
+$rooms = rows('SELECT br.*, rt.name AS type_name, u.name AS unit_name FROM booking_rooms br JOIN room_types rt ON rt.id = br.room_type_id AND rt.property_id = br.property_id
+    LEFT JOIN units u ON u.id = br.unit_id AND u.property_id = br.property_id WHERE br.property_id = ? AND br.booking_id = ? ORDER BY br.id', [$pid, $b['id']]);
+$payments = scoped_rows('payments', 'booking_id = ?', [$b['id']], 'id');
+$notes = rows('SELECT n.*, u.name AS user_name FROM booking_notes n LEFT JOIN users u ON u.id = n.user_id WHERE n.property_id = ? AND n.booking_id = ? ORDER BY n.id DESC', [$pid, $b['id']]);
+$emails = scoped_rows('email_log', 'booking_id = ?', [$b['id']], 'id');
+$history = rows("SELECT a.action, a.created_at, u.name AS user_name FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id
+    WHERE a.property_id = ? AND a.entity_type = 'booking' AND a.entity_id = ? ORDER BY a.id DESC LIMIT 30", [$pid, $b['id']]);
+$pb = json_decode((string)$b['price_breakdown'], true) ?: null;
+$balance = from_cents(to_cents($b['total']) - to_cents($b['amount_paid']));
+$manage = can('bookings.manage');
+$btn = fn(string $do, string $label, string $cls = '', string $confirm = '') => '<form method="post" action="' . h($self) . '" class="inline"' . ($confirm ? ' data-confirm="' . h($confirm) . '"' : '') . '>'
+    . csrf_field() . '<input type="hidden" name="do" value="' . h($do) . '"><button class="btn ' . h($cls) . '" type="submit">' . h($label) . '</button></form>';
+
+layout_start('Booking ' . $b['reference'], ['zone' => 'dashboard']);
+page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in']) . ' → ' . nice_date($b['check_out']),
+    '<a class="btn ghost" href="/dashboard/bookings">All bookings</a> <a class="btn ghost" href="/dashboard/calendar?start=' . h($b['check_in']) . '">Calendar</a>');
+?>
+<div class="stat-row">
+  <div class="stat"><span>Status</span><b><?= booking_status_badge($b) ?></b></div>
+  <div class="stat"><span>Total</span><b><?= h(money($b['total'], $b['currency'])) ?></b></div>
+  <div class="stat"><span>Paid</span><b><?= h(money($b['amount_paid'], $b['currency'])) ?></b></div>
+  <div class="stat"><span>Balance</span><b><?= h(money($balance, $b['currency'])) ?></b></div>
+</div>
+
+<?php if ($b['status'] === 'payment_conflict'): ?>
+  <div class="flash err" role="alert"><b>Payment conflict.</b> The guest paid, but the rooms were no longer free (or the amount was wrong). Contact the guest to move the stay or refund them, then confirm or cancel here.</div>
+<?php endif; ?>
+
+<?php if ($manage): ?>
+<section class="card">
+  <h2>Actions</h2>
+  <div class="public-actions">
+    <?php if ($b['status'] === 'pending' && $b['awaiting_approval']) echo $btn('approve', 'Approve booking', 'pri'); ?>
+    <?php if ($b['status'] === 'payment_conflict') echo $btn('resolve_conflict', 'Try to confirm again', 'pri'); ?>
+    <?php if ($b['status'] === 'confirmed' && $b['check_in'] <= $today) echo $btn('check_in', 'Check in', 'pri') . $btn('no_show', 'Mark no-show', 'ghost', 'Mark as no-show and free the dates?'); ?>
+    <?php if ($b['status'] === 'checked_in') echo $btn('check_out', 'Check out', 'pri'); ?>
+    <?php if ($b['guest_email'] && !in_array($b['status'], ['expired', 'cancelled'], true)) echo $btn('resend', 'Resend email to guest', 'ghost'); ?>
+  </div>
+  <?php if (in_array($b['status'], ['pending', 'confirmed', 'payment_conflict'], true)): ?>
+  <details class="policy"><summary><?= $b['awaiting_approval'] ? 'Decline' : 'Cancel' ?> this booking</summary>
+    <form method="post" action="<?= h($self) ?>" class="form" data-confirm="Cancel this booking and free its dates?">
+      <?= csrf_field() ?><input type="hidden" name="do" value="cancel">
+      <?= field('reason', ['label' => 'Reason (the guest sees this in the email log only)', 'required' => true, 'maxlen' => 255], '') ?>
+      <?php if (to_cents($b['amount_paid']) > 0): ?><p class="small muted">Refunds are not automatic. Refund the guest from your gateway or by hand.</p><?php endif; ?>
+      <button class="btn danger" type="submit">Cancel booking</button>
+    </form>
+  </details>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
+
+<div class="g-grid">
+  <section class="card">
+    <h2>Guest &amp; stay</h2>
+    <dl class="facts">
+      <div><dt>Guest</dt><dd><?= h($b['guest_name']) ?><br><a href="mailto:<?= h($b['guest_email']) ?>"><?= h($b['guest_email']) ?></a><br><?= h($b['guest_phone']) ?><?= $b['guest_country'] ? '<br>' . h($b['guest_country']) : '' ?></dd></div>
+      <div><dt>Stay</dt><dd><?= h(nice_date($b['check_in'])) ?> → <?= h(nice_date($b['check_out'])) ?><br><?= (int)$b['nights'] ?> nights · <?= (int)$b['adults'] ?> adults<?= $b['children'] ? ', ' . (int)$b['children'] . ' children' : '' ?></dd></div>
+      <div><dt>Source</dt><dd><?= h(BOOKING_SOURCES[$b['source']] ?? $b['source']) ?><?= $b['payment_method'] ? ' · ' . h(PAYMENT_GATEWAYS[$b['payment_method']]['name'] ?? MANUAL_PAYMENT_METHODS[$b['payment_method']] ?? $b['payment_method']) : '' ?></dd></div>
+      <div><dt>Booked</dt><dd><?= h(nice_datetime($b['created_at'])) ?><?= $b['confirmed_at'] ? '<br><small class="muted">confirmed ' . h(nice_datetime($b['confirmed_at'])) . '</small>' : '' ?></dd></div>
+    </dl>
+    <h3>Rooms</h3>
+    <ul><?php foreach ($rooms as $r): ?><li><?= h($r['type_name']) ?><?= $r['unit_name'] ? ' · <b>' . h($r['unit_name']) . '</b>' : '' ?> — <?= h(money($r['line_total'], $b['currency'])) ?></li><?php endforeach; ?></ul>
+    <?php if ($b['special_requests']): ?><p><b>Requests:</b> <?= nl2br(h($b['special_requests'])) ?></p><?php endif; ?>
+    <?php if ($b['override_reason']): ?><p class="small"><b>Price override:</b> <?= h($b['override_reason']) ?><?= isset($pb['engine_total']) ? ' (engine price ' . h(money($pb['engine_total'], $b['currency'])) . ')' : '' ?></p><?php endif; ?>
+    <?php if ($b['cancel_reason']): ?><p class="small"><b>Cancelled by <?= h($b['cancelled_by']) ?>:</b> <?= h($b['cancel_reason']) ?></p><?php endif; ?>
+    <?php if ($pb): ?><h3>Price</h3><?= price_breakdown_html($pb) ?><?php endif; ?>
+  </section>
+
+  <section class="card">
+    <h2>Payments</h2>
+    <?php if (!$payments): ?><p class="muted">No payments yet.</p><?php else: ?>
+    <table class="table"><thead><tr><th>When</th><th>How</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>
+      <?php foreach ($payments as $pay): ?><tr><td class="small"><?= h(nice_datetime($pay['created_at'])) ?></td><td class="small"><?= h($pay['provider'] === 'manual' ? (MANUAL_PAYMENT_METHODS[$pay['method']] ?? 'Manual') : (PAYMENT_GATEWAYS[$pay['provider']]['name'] ?? $pay['provider'])) ?><?= $pay['note'] ? '<br>' . h($pay['note']) : '' ?></td><td><?= badge(ucfirst($pay['status']), $pay['status'] === 'success' ? 'ok' : ($pay['status'] === 'pending' ? 'warn' : 'err')) ?></td><td class="num"><?= h(money($pay['amount'], $pay['currency'])) ?></td></tr><?php endforeach; ?>
+    </tbody></table>
+    <?php endif; ?>
+    <?php if ($manage && !in_array($b['status'], ['expired', 'cancelled'], true)): ?>
+    <form method="post" action="<?= h($self) ?>" class="form">
+      <?= csrf_field() ?><input type="hidden" name="do" value="payment">
+      <h3>Record a payment</h3>
+      <?= field('amount', ['label' => 'Amount (' . $b['currency'] . ')', 'required' => true], to_cents($balance) > 0 ? $balance : '') ?>
+      <?= field('method', ['label' => 'Paid by', 'type' => 'select', 'options' => MANUAL_PAYMENT_METHODS], 'cash') ?>
+      <?= field('note', ['label' => 'Note', 'maxlen' => 255], '') ?>
+      <button class="btn" type="submit">Record payment</button>
+    </form>
+    <?php endif; ?>
+
+    <h2>Notes</h2>
+    <?php if ($manage): ?>
+    <form method="post" action="<?= h($self) ?>" class="form"><?= csrf_field() ?><input type="hidden" name="do" value="note">
+      <?= field('body', ['label' => 'Add a note (staff only)', 'type' => 'textarea', 'rows' => 2, 'maxlen' => 2000], '') ?><button class="btn" type="submit">Add note</button></form>
+    <?php endif; ?>
+    <?php foreach ($notes as $n): ?><p class="small"><b><?= h($n['user_name'] ?? 'Staff') ?></b> · <span class="muted"><?= h(nice_datetime($n['created_at'])) ?></span><br><?= nl2br(h($n['body'])) ?></p><?php endforeach; ?>
+
+    <h2>Emails</h2>
+    <?php if (!$emails): ?><p class="muted small">None yet.</p><?php endif; ?>
+    <?php foreach ($emails as $e): ?><p class="small"><?= badge(ucfirst($e['status']), $e['status'] === 'sent' ? 'ok' : ($e['status'] === 'failed' ? 'err' : 'warn')) ?> <?= h($e['subject']) ?><br><span class="muted">to <?= h($e['to_email']) ?> · <?= h(nice_datetime($e['sent_at'] ?? $e['created_at'])) ?></span></p><?php endforeach; ?>
+
+    <h2>History</h2>
+    <?php foreach ($history as $a): ?><p class="small"><code><?= h($a['action']) ?></code> · <?= h($a['user_name'] ?? 'System / guest') ?> · <span class="muted"><?= h(nice_datetime($a['created_at'])) ?></span></p><?php endforeach; ?>
+  </section>
+</div>
+<?php
+layout_end();

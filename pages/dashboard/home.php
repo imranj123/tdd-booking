@@ -20,23 +20,29 @@ $done = count(array_filter($steps, fn($s) => $s[1]));
 
 layout_start('Overview', ['zone' => 'dashboard']);
 $first = ($n = current_user()['name']) ? explode(' ', $n)[0] : '';
-$arrivals = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND check_in = ? AND status IN ('confirmed', 'pending')", [tenant_id(), property_today($p)]);
+$today = property_today($p);
+$arrivals = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND check_in = ? AND status = 'confirmed'", [tenant_id(), $today]);
+$monthStart = substr($today, 0, 8) . '01';
+$month = row("SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS value FROM bookings WHERE property_id = ? AND created_at >= ? AND status IN ('confirmed', 'checked_in', 'checked_out')", [tenant_id(), $monthStart]);
+$inHouse = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND status = 'checked_in'", [tenant_id()]);
+$attention = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND (status = 'payment_conflict' OR (status = 'pending' AND awaiting_approval = 1))", [tenant_id()]);
 ?>
 <section class="hero-card">
   <span class="pill live-dot"><?= h($p['name']) ?></span>
   <h1><?= h($first ? "Welcome back, $first" : 'Welcome back') ?></h1>
   <p><?= $arrivals ? h("$arrivals arrival" . ($arrivals === 1 ? '' : 's') . ' today.') . ' ' : '' ?>Rooms, rates and your calendar in one place. Your booking page is <?= $p['status'] === 'active' ? 'live' : 'not public yet' ?>.</p>
   <div class="hero-actions">
-    <a class="btn pri" href="/dashboard/calendar">Open calendar</a>
+    <a class="btn pri" href="/dashboard/bookings">Bookings</a>
+    <a class="btn" href="/dashboard/calendar">Calendar</a>
     <a class="btn" href="/dashboard/rates">Rates</a>
     <?php if ($p['status'] === 'active'): ?><a class="btn accent" href="<?= h($bookingUrl) ?>" target="_blank" rel="noopener">View booking page ↗</a><?php endif; ?>
   </div>
 </section>
 <div class="stats">
-  <div class="stat card"><span class="stat-n">—</span><span class="stat-l">Bookings this month</span><small class="muted">Coming soon</small></div>
-  <div class="stat card"><span class="stat-n"><?= $roomTypes ?></span><span class="stat-l">Room types</span></div>
-  <div class="stat card"><span class="stat-n"><?= $units ?></span><span class="stat-l">Rooms / units</span></div>
-  <div class="stat card"><span class="stat-n"><?= $team ?></span><span class="stat-l">Team members</span></div>
+  <a class="stat card" href="/dashboard/bookings?tab=all&amp;sort=created"><span class="stat-n"><?= (int)$month['n'] ?></span><span class="stat-l">Bookings this month</span><small class="muted"><?= h(money($month['value'], $p['currency'])) ?></small></a>
+  <a class="stat card" href="/dashboard/bookings?tab=arrivals"><span class="stat-n"><?= $arrivals ?></span><span class="stat-l">Arrivals today</span></a>
+  <a class="stat card" href="/dashboard/bookings?tab=in_house"><span class="stat-n"><?= $inHouse ?></span><span class="stat-l">In house</span></a>
+  <a class="stat card" href="/dashboard/bookings?tab=attention"><span class="stat-n"><?= $attention ?></span><span class="stat-l">Needs action</span><?= $attention ? '<small>' . badge('Approve or resolve', 'warn') . '</small>' : '' ?></a>
 </div>
 
 <div class="grid-main">

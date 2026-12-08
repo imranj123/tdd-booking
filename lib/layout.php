@@ -27,7 +27,7 @@ function icon(string $name): string
 function admin_nav(): array
 {
     return [
-        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building']],
+        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity']],
         'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity']],
     ];
 }
@@ -38,7 +38,7 @@ function dashboard_nav(): array
     if (can('settings.edit') || can('payments.edit')) $account[] = ['/dashboard/settings', 'Settings', 'settings'];
     $account[] = ['/dashboard/team', 'Team', 'users'];
     return [
-        'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list', true], ['/dashboard/calendar', 'Calendar', 'calendar']],
+        'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar']],
         'Property' => [['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag']],
         'Account' => $account,
     ];
@@ -64,9 +64,9 @@ function layout_start(string $title, array $o = []): void
 <title><?= h($title) ?> · <?= h($p['name'] ?? 'TDD Booking') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=4">
+<link rel="stylesheet" href="/assets/app.css?v=5">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
-<script src="/assets/app.js?v=3" defer></script>
+<script src="/assets/app.js?v=4" defer></script>
 </head>
 <body class="zone-<?= h($zone) ?>">
 <?php if (!is_production() && $zone !== 'public'): ?><div class="env-bar"><?= h(strtoupper(app_env())) ?> — test data only</div><?php endif; ?>
