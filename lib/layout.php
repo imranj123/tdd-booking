@@ -38,7 +38,7 @@ function dashboard_nav(): array
     if (can('settings.edit') || can('payments.edit')) $account[] = ['/dashboard/settings', 'Settings', 'settings'];
     $account[] = ['/dashboard/team', 'Team', 'users'];
     return [
-        'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar']],
+        'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
         'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag'], ['/dashboard/promotions', 'Promotions', 'tag'], ['/dashboard/addons', 'Add-ons', 'card']], can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', 'TDD billing', 'card']] : []),
         'Account' => $account,
     ];

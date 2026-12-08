@@ -360,6 +360,8 @@ section.card { margin-bottom: 16px; }
 .c-available { background: #fff; }
 .c-owner_block { background: #E4E7EC; background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0,0,0,.06) 6px 8px); }
 .c-maintenance { background: #FDE7C8; }
+.c-ota_block { background: #F7C9D9; background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgba(160,30,80,.12) 5px 7px); }
+.badge.ota { background: #FBE3EC; color: #8A1C4A; }
 .c-booking_hold { background: #FFF6B8; }
 .c-booked { background: var(--green); }
 .zone-dashboard .c-booked { background: var(--brand); }

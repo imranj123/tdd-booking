@@ -25,8 +25,12 @@ $arrivals = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND ch
 $monthStart = substr($today, 0, 8) . '01';
 $month = row("SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS value FROM bookings WHERE property_id = ? AND created_at >= ? AND status IN ('confirmed', 'checked_in', 'checked_out')", [tenant_id(), $monthStart]);
 $inHouse = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND status = 'checked_in'", [tenant_id()]);
+$icalConflicts = (int)val("SELECT COUNT(*) FROM ical_conflicts WHERE property_id = ? AND status = 'open'", [tenant_id()]);
+$icalErrors = (int)val("SELECT COUNT(*) FROM calendar_connections WHERE property_id = ? AND is_active = 1 AND last_import_status = 'error'", [tenant_id()]);
 $attention = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND (status = 'payment_conflict' OR (status = 'pending' AND awaiting_approval = 1))", [tenant_id()]);
 ?>
+<?php if ($icalConflicts): ?><div class="flash err" role="alert"><strong>Possible double booking.</strong> <?= $icalConflicts ?> OTA calendar conflict<?= $icalConflicts === 1 ? '' : 's' ?> with your bookings. <a href="/dashboard/channels">Review now</a></div><?php endif; ?>
+<?php if ($icalErrors): ?><div class="flash warn" role="status"><?= $icalErrors ?> channel calendar<?= $icalErrors === 1 ? ' is' : 's are' ?> not syncing. <a href="/dashboard/channels">Check channels</a></div><?php endif; ?>
 <section class="hero-card">
   <span class="pill live-dot"><?= h($p['name']) ?></span>
   <h1><?= h($first ? "Welcome back, $first" : 'Welcome back') ?></h1>

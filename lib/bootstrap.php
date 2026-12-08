@@ -38,6 +38,7 @@ require __DIR__ . '/emails.php';
 require __DIR__ . '/reports.php';
 require __DIR__ . '/billing.php';
 require __DIR__ . '/seo.php';
+require __DIR__ . '/ical.php';
 require __DIR__ . '/layout.php';
 require __DIR__ . '/http.php';
 require __DIR__ . '/migrator.php';

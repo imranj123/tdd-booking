@@ -47,7 +47,7 @@ if ($bookingIds) {
     $in = implode(',', array_fill(0, count($ids), '?'));
     foreach (rows("SELECT id, reference, guest_name, check_in, check_out, status, awaiting_approval, adults, children FROM bookings WHERE property_id = ? AND id IN ($in)", [$pid, ...$ids]) as $b) $bookings[(int)$b['id']] = $b;
 }
-$stateLabel = ['available' => 'Available', 'owner_block' => 'Owner block', 'maintenance' => 'Maintenance', 'booking_hold' => 'On hold (checkout in progress)', 'booked' => 'Booked'];
+$stateLabel = ['available' => 'Available', 'owner_block' => 'Owner block', 'maintenance' => 'Maintenance', 'booking_hold' => 'On hold (checkout in progress)', 'booked' => 'Booked', 'ota_block' => 'OTA (Booking.com, Airbnb…)'];
 $weekend = weekend_nights($p);
 $qs = fn(string $s, int $d) => '/dashboard/calendar?start=' . $s . '&days=' . $d;
 

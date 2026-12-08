@@ -122,6 +122,10 @@ function routes(): array
         ['GET', '/widget/{slug}.json', 'public', 'widget_json'],
         ['GET|POST', '/dashboard/settings/website', 'dashboard', 'dashboard/settings_website', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/translations', 'dashboard', 'dashboard/settings_translations', ['perm' => 'settings.edit']],
+        ['GET', '/ical/{token}.ics', 'public', 'ical_feed'],
+        ['POST', '/_system/ical-sync', 'system', 'system/ical_sync'],
+        ['GET|POST', '/dashboard/channels', 'dashboard', 'dashboard/channels', ['post_perm' => 'calendar.edit']],
+        ['GET|POST', '/dashboard/channels/events/{event}', 'dashboard', 'dashboard/channel_convert', ['perm' => 'bookings.manage']],
         ['GET|POST', '/dashboard/settings/widget', 'dashboard', 'dashboard/settings_widget', ['perm' => 'settings.edit']],
     ];
 }
@@ -129,7 +133,7 @@ function routes(): array
 function route_regex(string $pattern): string
 {
     // {file} = a stored media file name; every other {param} is a numeric id.
-    $re = str_replace(['.', '{file}', '{slug}'], ['\.', '(?P<file>[a-z0-9-]+\.(?:webp|jpg|png))', '(?P<slug>[a-z0-9-]+)'], $pattern);
+    $re = str_replace(['.', '{file}', '{slug}', '{token}'], ['\.', '(?P<file>[a-z0-9-]+\.(?:webp|jpg|png))', '(?P<slug>[a-z0-9-]+)', '(?P<token>[a-f0-9]{48})'], $pattern);
     return '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>\d+)', $re) . '$#';
 }
 

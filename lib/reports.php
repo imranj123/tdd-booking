@@ -83,6 +83,15 @@ function stats_rebuild(int $pid, string $from, string $toExclusive): void
         $t = $unitType[(int)$bl['unit_id']] ?? 0;
         if (isset($avail[$t][$bl['date']]) && $avail[$t][$bl['date']] > 0) $avail[$t][$bl['date']]--;
     }
+    // OTA blocks (not yet made into bookings) count as occupied nights without revenue, when the property says so.
+    $ota = [];
+    if (!empty($p['report_ota_blocks_occupied'])) {
+        foreach (rows("SELECT ab.unit_id, ab.date FROM availability_blocks ab JOIN units u ON u.id = ab.unit_id AND u.property_id = ab.property_id
+            WHERE ab.property_id = ? AND ab.date >= ? AND ab.date < ? AND ab.reason = 'ota_block' AND u.status = 'active'", [$pid, $from, $toExclusive]) as $bl) {
+            $t = $unitType[(int)$bl['unit_id']] ?? 0;
+            if (isset($avail[$t][$bl['date']])) $ota[$t][$bl['date']] = ($ota[$t][$bl['date']] ?? 0) + 1;
+        }
+    }
     $list = rows("SELECT * FROM bookings WHERE property_id = ? AND check_in < ? AND check_out > ? AND status IN ('confirmed','checked_in','checked_out','no_show')", [$pid, $toExclusive, $from]);
     foreach ($list as $b) {
         foreach (booking_revenue_rows($b, $p, null, $types) as [$t, $d, $c, $s]) {
@@ -100,10 +109,10 @@ function stats_rebuild(int $pid, string $from, string $toExclusive): void
     if ($own) $pdo->beginTransaction();
     try {
         q('DELETE FROM stats_daily WHERE property_id = ? AND date >= ? AND date < ?', [$pid, $from, $toExclusive]);
-        $ins = $pdo->prepare('INSERT INTO stats_daily (property_id, date, room_type_id, units_available, nights_sold, room_revenue, bookings_count, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        $ins = $pdo->prepare('INSERT INTO stats_daily (property_id, date, room_type_id, units_available, nights_sold, ota_nights, room_revenue, bookings_count, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $now = now();
         foreach (array_keys($types) as $t) foreach ($dates as $d) {
-            $ins->execute([$pid, $d, $t, $avail[$t][$d], $sold[$t][$d] ?? 0, from_cents((int)round($rev[$t][$d] ?? 0)), $cnt[$t][$d] ?? 0, $now]);
+            $ins->execute([$pid, $d, $t, $avail[$t][$d], $sold[$t][$d] ?? 0, min($ota[$t][$d] ?? 0, max(0, $avail[$t][$d] - ($sold[$t][$d] ?? 0))), from_cents((int)round($rev[$t][$d] ?? 0)), $cnt[$t][$d] ?? 0, $now]);
         }
         if ($own) $pdo->commit();
     } catch (Throwable $e) {
@@ -169,11 +178,11 @@ function report_data(array $p, string $from, string $to, string $mode = 'stay'):
     $toEx = add_days($to, 1);
     stats_ensure($pid, $from, $toEx);
     $types = report_room_types($pid);
-    $stats = rows('SELECT date, SUM(units_available) AS avail, SUM(nights_sold) AS sold, SUM(room_revenue) AS rev FROM stats_daily
+    $stats = rows('SELECT date, SUM(units_available) AS avail, SUM(nights_sold) AS sold, SUM(ota_nights) AS ota, SUM(room_revenue) AS rev FROM stats_daily
         WHERE property_id = ? AND date >= ? AND date < ? GROUP BY date ORDER BY date', [$pid, $from, $toEx]);
     $available = array_sum(array_map(fn($r) => (int)$r['avail'], $stats));
     $daily = [];
-    foreach ($stats as $r) $daily[$r['date']] = ['avail' => (int)$r['avail'], 'sold' => (int)$r['sold'], 'rev' => to_cents($r['rev'])];
+    foreach ($stats as $r) $daily[$r['date']] = ['avail' => (int)$r['avail'], 'sold' => (int)$r['sold'] + (int)$r['ota'], 'ota' => (int)$r['ota'], 'rev' => to_cents($r['rev'])];
 
     $list = $mode === 'booking'
         ? rows("SELECT * FROM bookings WHERE property_id = ? AND created_at >= ? AND created_at < ? AND status IN ('confirmed','checked_in','checked_out','no_show')", [$pid, $from . ' 00:00:00', $toEx . ' 00:00:00'])
@@ -207,7 +216,7 @@ function report_data(array $p, string $from, string $to, string $mode = 'stay'):
             $by[$group][$key]['count']++;
             $by[$group][$key]['value'] += $v;
         };
-        $add('source', $b['source'], $total);
+        $add('source', booking_source_label($b), $total);
         $add('country', $b['guest_country'] ?: 'Not given', $total);
         $ps = $b['payment_status'] === 'paid' ? 'Paid' : ($b['payment_status'] === 'deposit_paid' ? 'Deposit paid' : 'Balance due at property');
         $add('payment_status', $ps, $total);
@@ -251,7 +260,7 @@ function report_data(array $p, string $from, string $to, string $mode = 'stay'):
             'adr' => $k['sold'] > 0 ? $k['room_revenue'] / $k['sold'] : 0.0,
             'revpar' => $available > 0 ? ($mode === 'stay' ? $k['room_revenue'] : array_sum(array_column($daily, 'rev'))) / $available : 0.0,
             'room_revenue' => $k['room_revenue'], 'service_charge' => $k['service_charge'], 'vat' => $k['vat'], 'total' => $k['total'],
-            'room_nights_sold' => $k['sold'], 'room_nights_available' => $available, 'occupied_nights' => $occSold,
+            'room_nights_sold' => $k['sold'], 'room_nights_available' => $available, 'occupied_nights' => $occSold, 'ota_nights' => array_sum(array_column($daily, 'ota')),
             'bookings' => $k['bookings'], 'cancellations' => $cancellations,
             'lead_time' => $k['bookings'] ? $k['lead'] / $k['bookings'] : 0.0, 'length_of_stay' => $k['bookings'] ? $k['los'] / $k['bookings'] : 0.0,
         ],
@@ -287,7 +296,7 @@ function report_section(array $r, string $section): array
     $m = fn(float $c) => cents_out($c);
     switch ($section) {
         case 'source':
-            return [['Source', 'Bookings', "Value ($cur)"], array_map(fn($k, $v) => [BOOKING_SOURCES[$k] ?? ucfirst((string)$k), $v['count'], $m($v['value'])], array_keys($r['by']['source']), $r['by']['source'])];
+            return [['Source', 'Bookings', "Value ($cur)"], array_map(fn($k, $v) => [(string)$k, $v['count'], $m($v['value'])], array_keys($r['by']['source']), $r['by']['source'])];
         case 'room_type':
             return [['Room type', 'Bookings', 'Room nights', "Room revenue ($cur)"], array_map(fn($k, $v) => [$r['types'][$k]['name'] ?? '#' . $k, $v['count'], $v['sold'], $m($v['value'])], array_keys($r['by']['room_type']), $r['by']['room_type'])];
         case 'country':
@@ -300,7 +309,7 @@ function report_section(array $r, string $section): array
         case 'tax':
             return [['Month', 'Bookings', "Subtotal ($cur)", "Service charge ($cur)", "VAT ($cur)", "Total ($cur)"], array_map(fn($k, $v) => [date('M Y', strtotime($k . '-01')), $v['bookings'], $m($v['subtotal']), $m($v['service_charge']), $m($v['vat']), $m($v['total'])], array_keys($r['months']), $r['months'])];
         case 'daily':
-            return [['Date', 'Available room nights', 'Sold', 'Occupancy %', "Room revenue ($cur)"], array_map(fn($d, $v) => [$d, $v['avail'], $v['sold'], $v['avail'] ? number_format($v['sold'] / $v['avail'] * 100, 1) : '0.0', $m($v['rev'])], array_keys($r['daily']), $r['daily'])];
+            return [['Date', 'Available room nights', 'Occupied', 'Occupancy %', "Room revenue ($cur)"], array_map(fn($d, $v) => [$d, $v['avail'], $v['sold'], $v['avail'] ? number_format($v['sold'] / $v['avail'] * 100, 1) : '0.0', $m($v['rev'])], array_keys($r['daily']), $r['daily'])];
         default: // overview
             $rows = [];
             foreach (REPORT_KPIS as $key => [$label, $kind]) $rows[] = [$label, $kind === 'money' ? $m($r['kpi'][$key]) : ($kind === 'num' ? (string)$r['kpi'][$key] : number_format((float)$r['kpi'][$key], 1))];

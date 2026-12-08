@@ -10,6 +10,13 @@ const PAYMENT_STATUS_LABELS = ['unpaid' => 'Unpaid', 'deposit_paid' => 'Deposit 
 const MANUAL_PAYMENT_METHODS = ['cash' => 'Cash', 'card' => 'Card', 'bank_transfer' => 'Bank transfer'];
 const BOOKING_SOURCES = ['website' => 'Website', 'manual' => 'Manual', 'ota' => 'OTA'];
 
+// "OTA · Airbnb" for bookings made from an OTA block, else the plain source name.
+function booking_source_label(array $b): string
+{
+    $l = BOOKING_SOURCES[$b['source']] ?? (string)$b['source'];
+    return $b['source'] === 'ota' && !empty($b['ota_channel']) ? $l . ' · ' . ical_channel_label($b['ota_channel']) : $l;
+}
+
 function booking_status_label(array $b): string
 {
     if ($b['status'] === 'pending' && !empty($b['awaiting_approval'])) return t('Awaiting approval');

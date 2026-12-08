@@ -93,7 +93,7 @@ page_head('Bookings', number_format($total) . ' found',
   <tbody>
   <?php foreach ($list as $b): ?>
     <tr>
-      <td class="nowrap"><a href="/dashboard/bookings/<?= (int)$b['id'] ?>"><b><?= h($b['reference']) ?></b></a><br><small class="muted"><?= h(BOOKING_SOURCES[$b['source']] ?? $b['source']) ?></small></td>
+      <td class="nowrap"><a href="/dashboard/bookings/<?= (int)$b['id'] ?>"><b><?= h($b['reference']) ?></b></a><br><small class="muted"><?= h(booking_source_label($b)) ?></small></td>
       <td><?= h($b['guest_name']) ?><br><small class="muted"><?= h($b['guest_phone']) ?></small></td>
       <td class="nowrap"><?= h(nice_date($b['check_in'])) ?> → <?= h(nice_date($b['check_out'])) ?><br><small class="muted"><?= (int)$b['nights'] ?> night<?= (int)$b['nights'] === 1 ? '' : 's' ?></small></td>
       <td class="small"><?= h($b['rooms']) ?><?php if ((float)($b['addons_total'] ?? 0) > 0): foreach (booking_addon_rows($b) as $l): $inf = json_decode((string)$l['info'], true) ?: []; ?><br><span class="badge">+ <?= h($l['name']) ?><?= $l['pricing_type'] === 'per_item' && (int)$l['quantity'] > 1 ? ' × ' . (int)$l['quantity'] : '' ?></span><?= $inf && $tab === 'arrivals' ? ' <small class="muted">' . h(implode(' · ', array_map(fn($k, $v) => "$k: $v", array_keys($inf), $inf))) . '</small>' : '' ?><?php endforeach; endif; ?></td>

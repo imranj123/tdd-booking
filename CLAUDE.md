@@ -129,5 +129,19 @@ Theme for every screen, including the future guest booking pages:
   Room pages `/rooms/{slug}`. Analytics: per-property GA4 + Meta Pixel; purchase fires once per booking (`claim_purchase_event`).
 - Photos: 40 per room type, 80 in the gallery, categories, bulk upload with progress, lightbox; videos via `video_embed_url` (YouTube/Vimeo).
 
+## OTA sync over iCal (Session 8)
+- `lib/ical.php`. One `calendar_connections` row per unit + channel (import URL encrypted with `encrypt_secret`, context `ical:import:{pid}`;
+  never shown back). Import: `ical_sync_connection()` → `external_events` (upsert by connection + UID, removed when gone from the feed) →
+  `ical_rebuild_unit()` rewrites that unit's `ota_block` rows (`availability_blocks.external_event_id`). Our `tdd-…@thedifferencedigital.com`
+  UIDs are ignored (loop prevention). Booked/held nights are never overwritten: they become `ical_conflicts` (red alert on Overview and
+  Channels, email to owners + super admins + contact). An OTA "Not available" event lying inside one of our bookings is our echo, not a conflict.
+- Fetch: http/https only, public IPs only (pinned with CURLOPT_RESOLVE), 20 s, 2 MB, max 3 redirects re-checked. Errors keep the last good data;
+  the 3rd failure in a row emails. Cron every 15 min: `bin/ical_sync.php` or POST `/_system/ical-sync`.
+- Export `/ical/{export_token}.ics` (48 hex, regenerate on Channels): bookings, live holds, owner blocks, maintenance, and other channels'
+  imports (`properties.ical_export_other_channels`), never the same channel. All-day, "Not available", no prices or guest data, 5-min cache.
+- Convert an OTA block into a booking: `ical_convert_event()` → source `ota` + `bookings.ota_channel`, paid, counts in revenue; plans'
+  `commission_sources` exclude `ota` by default. Plain OTA blocks count as occupied nights (`stats_daily.ota_nights`) when
+  `properties.report_ota_blocks_occupied`.
+
 ## Not built yet
-Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA sync.
+Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA channel-manager APIs (only iCal).
