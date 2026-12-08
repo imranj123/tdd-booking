@@ -47,7 +47,6 @@ function seed_demo_property(string $ownerEmail = 'demo@thedifferencedigital.com'
             'terms' => "Check-in from 14:00, check-out by 11:00.\nA 30% deposit confirms the booking. The balance is paid on arrival.\nPrices include 18% VAT and 10% service charge.",
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        insert('property_payment_settings', ['property_id' => $pid, 'provider' => 'payhere', 'mode' => 'sandbox', 'is_enabled' => 0, 'updated_at' => now()]);
 
         $pass = null;
         $owner = row('SELECT * FROM users WHERE email = ?', [$ownerEmail]);

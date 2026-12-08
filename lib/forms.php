@@ -14,7 +14,7 @@ function csrf_field(): string { return '<input type="hidden" name="_token" value
 
 function field(string $name, array $def, $value, ?string $error = null): string
 {
-    $id = 'f_' . $name;
+    $id = $def['id'] ?? 'f_' . preg_replace('/[^A-Za-z0-9_-]/', '_', $name);
     $type = $def['type'] ?? 'text';
     $n = h($name);
     $req = !empty($def['required']) ? ' required' : '';

@@ -17,7 +17,7 @@ const RESERVED_SLUGS = ['admin', 'dashboard', 'login', 'logout', 'invite', 'acco
     'media', 'assets', 'api', 'book', 'booking', 'www', 'app', 'static', 'help', 'support', 'status', '_system'];
 
 // Every table that belongs to one property. Queries on these must filter by property_id.
-const TENANT_TABLES = ['property_domains', 'property_payment_settings', 'property_users', 'room_types', 'units',
+const TENANT_TABLES = ['property_domains', 'property_payment_gateways', 'property_users', 'room_types', 'units',
     'room_type_photos', 'room_type_amenities', 'rate_seasons', 'availability_blocks', 'bookings', 'booking_rooms', 'payments'];
 
 /* ---------- Host / tenant resolution ---------- */

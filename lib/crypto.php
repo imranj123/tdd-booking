@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Encryption at rest for secrets (PayHere merchant secret).
+// Encryption at rest for secrets (payment gateway keys).
 // AES-256-GCM via OpenSSL (always available on cPanel PHP). The "context" is bound in as
 // additional authenticated data, so a ciphertext copied to another property won't decrypt.
 // Format: "v1:" . base64(iv[12] . tag[16] . ciphertext)
@@ -34,4 +34,3 @@ function decrypt_secret(?string $stored, string $context): ?string
     return $plain;
 }
 
-function payhere_secret_context(int $propertyId): string { return 'payhere:' . $propertyId; }

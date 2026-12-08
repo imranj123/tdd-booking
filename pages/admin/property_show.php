@@ -9,7 +9,7 @@ if (!$p) abort(404);
 $domains = rows('SELECT * FROM property_domains WHERE property_id = ? ORDER BY is_primary DESC, domain', [$id]);
 $members = rows('SELECT pu.id AS membership_id, pu.role, pu.created_at AS joined_at, u.id, u.name, u.email, u.password_hash IS NOT NULL AS has_password, u.last_login_at
                  FROM property_users pu JOIN users u ON u.id = pu.user_id WHERE pu.property_id = ? ORDER BY FIELD(pu.role, \'owner\', \'manager\', \'front_desk\'), u.name', [$id]);
-$pay = row('SELECT merchant_id, merchant_secret IS NOT NULL AS has_secret, mode, is_enabled, updated_at FROM property_payment_settings WHERE property_id = ?', [$id]);
+$gws = rows('SELECT provider, mode, is_enabled FROM property_payment_gateways WHERE property_id = ? ORDER BY sort_order', [$id]);
 $counts = [
     'Room types' => (int)val('SELECT COUNT(*) FROM room_types WHERE property_id = ?', [$id]),
     'Units' => (int)val('SELECT COUNT(*) FROM units WHERE property_id = ?', [$id]),
@@ -34,7 +34,7 @@ page_head($p['name'], PROPERTY_TYPES[$p['type']] . ' · ' . trim($p['city'] . ',
         <div><dt>Check-in / out</dt><dd><?= h(substr($p['check_in_time'], 0, 5)) ?> / <?= h(substr($p['check_out_time'], 0, 5)) ?></dd></div>
         <div><dt>Taxes</dt><dd>VAT <?= pct($p['vat_percent']) ?> · Service <?= pct($p['service_charge_percent']) ?></dd></div>
         <div><dt>Deposit</dt><dd><?= h(deposit_summary($p)) ?></dd></div>
-        <div><dt>PayHere</dt><dd><?php if ($pay && $pay['merchant_id']): ?><?= h($pay['merchant_id']) ?> · <?= h($pay['mode']) ?> · <?= $pay['is_enabled'] ? badge('Enabled', 'ok') : badge('Off') ?><?= $pay['has_secret'] ? '' : ' ' . badge('No secret', 'warn') ?><?php else: ?><span class="muted">Not set up</span><?php endif; ?></dd></div>
+        <div><dt>Payments</dt><dd><?php if (!$gws): ?><span class="muted">Not set up</span><?php else: foreach ($gws as $g): ?><?= badge((PAYMENT_GATEWAYS[$g['provider']]['name'] ?? $g['provider']) . ($g['is_enabled'] ? ($g['mode'] === 'sandbox' && (PAYMENT_GATEWAYS[$g['provider']]['modes'] ?? false) ? ' · test' : ' · on') : ' · off'), $g['is_enabled'] ? 'ok' : '') ?> <?php endforeach; endif; ?></dd></div>
         <?php foreach ($counts as $k => $n): ?><div><dt><?= h($k) ?></dt><dd><?= $n ?></dd></div><?php endforeach; ?>
       </dl>
     </section>

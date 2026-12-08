@@ -18,6 +18,7 @@ require __DIR__ . '/tenancy.php';
 require __DIR__ . '/mailer.php';
 require __DIR__ . '/forms.php';
 require __DIR__ . '/properties.php';
+require __DIR__ . '/payments.php';
 require __DIR__ . '/layout.php';
 require __DIR__ . '/http.php';
 require __DIR__ . '/migrator.php';

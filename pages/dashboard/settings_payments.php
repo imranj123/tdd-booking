@@ -1,66 +1,84 @@
 <?php
 declare(strict_types=1);
 
-// PayHere merchant settings. Guest money goes straight to the property's own PayHere account.
-// The merchant secret is encrypted before it touches the database and is never shown again.
+// Payment gateways for this property. Guests pay straight into the property's own accounts.
+// Secret keys are encrypted before they touch the database and are never shown again.
 $pid = tenant_id();
-$s = scoped_rows('property_payment_settings')[0] ?? null;
+$gateways = property_gateways();
 $errors = [];
-$values = ['merchant_id' => $s['merchant_id'] ?? '', 'mode' => $s['mode'] ?? 'sandbox', 'is_enabled' => (string)($s['is_enabled'] ?? '0')];
-$hasSecret = !empty($s['merchant_secret']);
-
-$defs = [
-    'merchant_id' => ['label' => 'Merchant ID', 'maxlen' => 64, 'help' => 'PayHere → Settings → Domains & Credentials.'],
-    'mode' => ['label' => 'Mode', 'type' => 'select', 'options' => ['sandbox' => 'Sandbox (test payments)', 'live' => 'Live (real payments)'], 'required' => true],
-    'is_enabled' => ['label' => 'Take payments with PayHere', 'type' => 'checkbox'],
-];
+$openGateway = query('g');
+$posted = [];
 
 if (is_post()) {
-    [$data, $errors] = validate_fields($defs, array_keys($defs), $_POST);
-    if ($data['merchant_id'] !== null && !preg_match('/^[A-Za-z0-9]{3,64}$/', (string)$data['merchant_id'])) $errors['merchant_id'] = 'Use only letters and numbers.';
-
-    $secret = (string)($_POST['merchant_secret'] ?? '');
-    $secret = trim($secret);
-    if ($secret !== '' && (strlen($secret) > 255 || preg_match('/\s/', $secret))) $errors['merchant_secret'] = 'That doesn\'t look like a merchant secret.';
-    $clearSecret = post('clear_secret') === '1';
-    $willHaveSecret = $secret !== '' || ($hasSecret && !$clearSecret);
-    if ($data['is_enabled'] && (!$data['merchant_id'] || !$willHaveSecret)) $errors['is_enabled'] = 'Add the merchant ID and secret before switching payments on.';
-
+    $provider = post('gateway');
+    if (!isset(PAYMENT_GATEWAYS[$provider])) abort(400);
+    $existing = $gateways[$provider] ?? null;
+    $in = [
+        'config' => is_array($_POST['config'] ?? null) ? $_POST['config'] : [],
+        'secret' => is_array($_POST['secret'] ?? null) ? $_POST['secret'] : [],
+        'mode' => post('mode'), 'is_enabled' => post('is_enabled'), 'clear_secrets' => post('clear_secrets') === '1',
+    ];
+    [$row, $errors, $changed] = validate_gateway($provider, $in, $existing, $pid);
     if (!$errors) {
-        $row = ['merchant_id' => $data['merchant_id'], 'mode' => $data['mode'], 'is_enabled' => $data['is_enabled'], 'updated_at' => now()];
-        if ($secret !== '') $row['merchant_secret'] = encrypt_secret($secret, payhere_secret_context($pid));
-        elseif ($clearSecret) $row['merchant_secret'] = null;
-        if ($s) scoped_update('property_payment_settings', (int)$s['id'], $row);
-        else scoped_insert('property_payment_settings', $row + ['provider' => 'payhere']);
+        if ($existing) scoped_update('property_payment_gateways', (int)$existing['id'], $row);
+        else scoped_insert('property_payment_gateways', $row + ['provider' => $provider, 'sort_order' => array_search($provider, array_keys(PAYMENT_GATEWAYS), true), 'created_at' => now()]);
         log_activity('payments.updated', ['property_id' => $pid, 'meta' => [
-            'merchant_id' => $data['merchant_id'], 'mode' => $data['mode'], 'enabled' => (bool)$data['is_enabled'],
-            'secret' => $secret !== '' ? 'changed' : ($clearSecret ? 'removed' : 'unchanged'),
+            'gateway' => $provider, 'mode' => $row['mode'], 'enabled' => (bool)$row['is_enabled'],
+            'secrets_changed' => $changed, 'secrets_cleared' => $in['clear_secrets'],
         ]]);
-        flash('Payment settings saved.');
+        flash(PAYMENT_GATEWAYS[$provider]['name'] . ' saved.');
         redirect('/dashboard/settings/payments');
     }
-    $values = array_merge($values, array_intersect_key($_POST, $defs));
+    $openGateway = $provider;
+    $posted = $in;
 }
 
 layout_start('Payments', ['zone' => 'dashboard', 'active' => '/dashboard/settings']);
-page_head('Settings', 'Guests pay into your own PayHere account. TDD never holds your money.');
+page_head('Settings', 'Guests pay into your own accounts. TDD never holds your money.');
 settings_tabs('/dashboard/settings/payments');
-if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighted fields.</div>';
+if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighted fields in ' . h(PAYMENT_GATEWAYS[$openGateway]['name']) . '.</div>';
+$enabled = enabled_gateway_names($gateways);
 ?>
-<form method="post" action="/dashboard/settings/payments" class="card form narrow-left" autocomplete="off">
-  <?= csrf_field() ?>
-  <div class="card-head"><h2>PayHere</h2><?= ($s['is_enabled'] ?? 0) ? badge('On · ' . $s['mode'], $s['mode'] === 'live' ? 'ok' : 'warn') : badge('Off') ?></div>
-  <?= field('merchant_id', $defs['merchant_id'], $values['merchant_id'], $errors['merchant_id'] ?? null) ?>
-  <div class="field<?= isset($errors['merchant_secret']) ? ' has-error' : '' ?>">
-    <label for="merchant_secret">Merchant secret <span class="opt"><?= $hasSecret ? 'saved — leave blank to keep it' : 'not saved yet' ?></span></label>
-    <input type="password" id="merchant_secret" name="merchant_secret" autocomplete="new-password" placeholder="<?= $hasSecret ? '••••••••••••' : 'Paste the merchant secret' ?>">
-    <small class="help">Stored encrypted. Nobody can read it back, including TDD staff.</small>
-    <?php if (isset($errors['merchant_secret'])): ?><small class="error"><?= h($errors['merchant_secret']) ?></small><?php endif; ?>
-  </div>
-  <?php if ($hasSecret): ?><div class="field check"><label><input type="checkbox" name="clear_secret" value="1"> Remove the saved secret</label></div><?php endif; ?>
-  <?= field('mode', $defs['mode'], $values['mode'], $errors['mode'] ?? null) ?>
-  <?= field('is_enabled', $defs['is_enabled'], $values['is_enabled'], $errors['is_enabled'] ?? null) ?>
-  <p class="muted small">Online checkout arrives in a later update. Use Sandbox until you've made a successful test booking.</p>
-  <div class="form-actions"><button class="btn pri" type="submit">Save</button></div>
-</form>
+<p class="muted"><?= $enabled ? 'Switched on: <b>' . h(implode(', ', $enabled)) . '</b>. Guests choose one at checkout.' : 'No payment method is switched on yet. You can switch on more than one; guests choose at checkout.' ?></p>
+<div class="gateways">
+<?php foreach (PAYMENT_GATEWAYS as $key => $g):
+    $row = $gateways[$key] ?? null;
+    $cfg = $openGateway === $key && $posted ? $posted['config'] : gateway_config($row);
+    $saved = gateway_saved_secret_keys($row);
+    $on = $openGateway === $key && $posted ? in_array($posted['is_enabled'], ['1', 'on'], true) : (bool)($row['is_enabled'] ?? false);
+    $mode = $openGateway === $key && $posted ? $posted['mode'] : ($row['mode'] ?? 'sandbox');
+?>
+  <details class="card gateway" id="g-<?= h($key) ?>"<?= $openGateway === $key ? ' open' : '' ?>>
+    <summary>
+      <span class="gw-name"><b><?= h($g['name']) ?></b><small class="muted"><?= h($g['about']) ?></small></span>
+      <?php if ($row && $row['is_enabled']): ?><?= badge($g['modes'] && $row['mode'] === 'sandbox' ? 'On · test' : 'On', $g['modes'] && $row['mode'] === 'sandbox' ? 'warn' : 'ok') ?><?php elseif ($row): ?><?= badge('Off') ?><?php else: ?><?= badge('Not set up') ?><?php endif; ?>
+    </summary>
+    <form method="post" action="/dashboard/settings/payments?g=<?= h($key) ?>" class="form" autocomplete="off">
+      <?= csrf_field() ?><input type="hidden" name="gateway" value="<?= h($key) ?>">
+      <div class="grid-2">
+      <?php foreach ($g['fields'] as $fk => $f):
+          $err = $openGateway === $key ? ($errors[$fk] ?? null) : null;
+          if (!empty($f['secret'])):
+              $has = in_array($fk, $saved, true); ?>
+        <div class="field<?= $err ? ' has-error' : '' ?>">
+          <label for="<?= h("$key-$fk") ?>"><?= h($f['label']) ?> <span class="opt"><?= $has ? 'saved — leave blank to keep' : (empty($f['required']) ? 'optional' : 'not saved yet') ?></span></label>
+          <input type="password" id="<?= h("$key-$fk") ?>" name="secret[<?= h($fk) ?>]" autocomplete="new-password" placeholder="<?= $has ? '••••••••••••' : '' ?>">
+          <?php if (isset($f['help'])): ?><small class="help"><?= h($f['help']) ?></small><?php endif; ?>
+          <?php if ($err): ?><small class="error"><?= h($err) ?></small><?php endif; ?>
+        </div>
+      <?php else: ?>
+        <?= field("config[$fk]", ['id' => "$key-$fk", 'label' => $f['label'], 'type' => $f['type'] ?? 'text', 'required' => false, 'help' => $f['help'] ?? null, 'maxlen' => $f['maxlen'] ?? 255] + (empty($f['required']) ? [] : ['placeholder' => 'Required to switch on']), $cfg[$fk] ?? null, $err) ?>
+      <?php endif; endforeach; ?>
+      </div>
+      <?php if ($g['modes']): ?>
+        <?= field('mode', ['id' => "$key-mode", 'label' => 'Mode', 'type' => 'select', 'options' => ['sandbox' => 'Test (sandbox) — no real money', 'live' => 'Live — real payments'], 'required' => true], $mode, $openGateway === $key ? ($errors['mode'] ?? null) : null) ?>
+      <?php endif; ?>
+      <?= field('is_enabled', ['id' => "$key-enabled", 'label' => 'Offer ' . $g['name'] . ' to guests', 'type' => 'checkbox'], $on ? '1' : '0') ?>
+      <?php if ($saved): ?><div class="field check"><label><input type="checkbox" name="clear_secrets" value="1"> Delete the saved secret keys</label></div><?php endif; ?>
+      <p class="muted small"><?= !empty($g['manual']) ? 'Shown to guests with their booking reference.' : 'Secret keys are stored encrypted. Nobody can read them back, including TDD staff. Online checkout arrives in a later update.' ?></p>
+      <div class="form-actions"><button class="btn pri" type="submit">Save <?= h($g['name']) ?></button></div>
+    </form>
+  </details>
+<?php endforeach; ?>
+</div>
 <?php layout_end();

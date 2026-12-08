@@ -5,7 +5,10 @@ Platform: booking.thedifferencedigital.com (live) and booking-staging.thediffere
 Properties can also use their own domain (book.clientsite.com → CNAME to the platform).
 
 ## Money
-- Guest payments go to each property's **own** PayHere merchant account. TDD never holds guest money.
+- Guest payments go to each property's **own** gateway accounts. TDD never holds guest money.
+- A property can connect several gateways (`property_payment_gateways`, one row per provider): PayHere, WebXPay,
+  Genie Business, Stripe, PayPal and manual bank transfer. The list and each gateway's fields live in
+  `PAYMENT_GATEWAYS` (lib/payments.php). Guests pick from the enabled ones at checkout.
 - TDD bills properties by monthly fee, commission or both (undecided). Every booking must record its value
   (`bookings.total`) and freeze the commission rate (`commission_rate_snapshot`).
 - Money is `DECIMAL(12,2)`. Never use floats for stored amounts.
@@ -34,8 +37,8 @@ front_desk can't change settings, payments or team. Only owners manage the team.
 - Migrations: numbered SQL files in `migrations/`, run once each (`php bin/migrate.php`, or POST `/_system/migrate`
   with `X-System-Key` — the deploy does this). Never edit a migration that has run; add a new one.
 - Stay dates are `DATE` (not DATETIME). Timestamps are DATETIME.
-- Secrets (PayHere merchant secret) are encrypted with `encrypt_secret()` (AES-256-GCM, `APP_KEY`, bound to the
-  property). Never log, display or return them. Never change `APP_KEY` once secrets are saved.
+- Gateway secret keys are stored together as one JSON object encrypted with `encrypt_secret()` (AES-256-GCM,
+  `APP_KEY`, bound to property + provider); read them only with `gateway_secrets()`. Never log, display or return them. Never change `APP_KEY` once secrets are saved.
 - All forms POST with `csrf_field()`; the router checks CSRF centrally. Escape output with `h()`.
 - Log meaningful actions with `log_activity()`. Never put secrets or passwords in `meta`.
 
@@ -58,4 +61,4 @@ Theme for every screen, including the future guest booking pages:
   and its public pages.
 
 ## Not built yet (later sessions)
-Guest booking flow, pricing logic, PayHere checkout/notify, bookings, calendar, rooms and rates screens.
+Guest booking flow, pricing logic, gateway checkout and payment notifications, bookings, calendar, rooms and rates screens.

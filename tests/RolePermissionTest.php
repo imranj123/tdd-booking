@@ -27,10 +27,10 @@ function test_front_desk_cannot_change_settings_payments_or_team(): void
     [$p, $u] = setup_role('front_desk');
     assert_status(403, http('POST', '/dashboard/settings', ['city' => 'Hacked', 'country' => 'Sri Lanka']));
     assert_status(403, http('POST', '/dashboard/settings/policies', ['vat_percent' => '99']));
-    assert_status(403, http('POST', '/dashboard/settings/payments', ['merchant_id' => '999', 'merchant_secret' => 'x', 'mode' => 'live', 'is_enabled' => '1']));
+    assert_status(403, http('POST', '/dashboard/settings/payments', ['gateway' => 'payhere', 'config' => ['merchant_id' => '999'], 'secret' => ['merchant_secret' => 'x'], 'mode' => 'live', 'is_enabled' => '1']));
     assert_status(403, http('POST', '/dashboard/team', ['do' => 'invite', 'name' => 'X', 'email' => 'x@example.com', 'role' => 'owner']));
     assert_eq('Ella', val('SELECT city FROM properties WHERE id = ?', [$p['id']]));
-    assert_eq(null, val('SELECT merchant_id FROM property_payment_settings WHERE property_id = ?', [$p['id']]));
+    assert_eq(0, (int)val('SELECT COUNT(*) FROM property_payment_gateways WHERE property_id = ?', [$p['id']]));
     assert_eq(1, (int)val('SELECT COUNT(*) FROM property_users WHERE property_id = ?', [$p['id']]));
 }
 

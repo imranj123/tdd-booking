@@ -19,7 +19,6 @@ if (is_post()) {
             flash('Property saved.');
         } else {
             $id = insert('properties', $data + ['created_at' => now(), 'updated_at' => now()]);
-            insert('property_payment_settings', ['property_id' => $id, 'updated_at' => now()]);
             log_activity('property.created', ['property_id' => $id, 'entity_type' => 'property', 'entity_id' => $id, 'meta' => ['name' => $data['name']]]);
             flash('Property created. Next, add its owner.');
         }

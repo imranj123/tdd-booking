@@ -242,3 +242,15 @@ main.public { max-width: 1100px; padding-top: 24px; }
 .public-foot { text-align: center; color: var(--muted); font-size: 13px; padding: 20px 0; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Payment gateways */
+.gateways { display: grid; gap: 12px; }
+.gateway { padding: 0; }
+.gateway summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; }
+.gateway summary::-webkit-details-marker { display: none; }
+.gateway summary::after { content: "+"; font-weight: 800; color: var(--green); margin-left: 6px; }
+.gateway[open] summary::after { content: "–"; }
+.gateway[open] summary { border-bottom: 1px solid var(--line); }
+.gw-name { display: flex; flex-direction: column; min-width: 0; }
+.gw-name small { font-size: 13px; }
+.gateway form { padding: 16px 20px 20px; }
