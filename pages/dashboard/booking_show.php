@@ -71,6 +71,26 @@ if (is_post()) {
             $log('booking.email_resent');
             flash('Email sent to the guest.');
             break;
+        case 'addon_add':
+            if (in_array($b['status'], ['pending', 'confirmed', 'checked_in'], true)) {
+                $aid = (int)post('addon_id');
+                $all = active_addons($pid);
+                if (!isset($all[$aid])) { flash('Pick an add-on.', 'err'); break; }
+                $info = [];
+                foreach (addon_info_fields($all[$aid]) as $lbl) { $v = trim((string)($_POST['info'][$lbl] ?? '')); $info[$lbl] = $v === '' ? '—' : $v; }
+                $rtIds = array_map('intval', array_column(scoped_rows('booking_rooms', 'booking_id = ?', [$b['id']]), 'room_type_id'));
+                $res = addons_price($p, $b['check_in'], $b['check_out'], (int)$b['adults'] + (int)$b['children'], $rtIds, [$aid => ['qty' => max(1, (int)post('qty')), 'info' => $info]], false);
+                if ($res['errors']) { flash(implode(' ', $res['errors']), 'err'); break; }
+                booking_addon_add($b, $res['lines'][0]);
+                flash('Add-on added. The booking total has changed.');
+            }
+            break;
+        case 'addon_remove':
+            if (in_array($b['status'], ['pending', 'confirmed', 'checked_in'], true)) {
+                booking_addon_remove($b, (int)post('line_id'));
+                flash('Add-on removed. The booking total has changed.');
+            }
+            break;
     }
     redirect($self);
 }
@@ -140,6 +160,23 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
     <?php if ($b['special_requests']): ?><p><b>Requests:</b> <?= nl2br(h($b['special_requests'])) ?></p><?php endif; ?>
     <?php if ($b['override_reason']): ?><p class="small"><b>Price override:</b> <?= h($b['override_reason']) ?><?= isset($pb['engine_total']) ? ' (engine price ' . h(money($pb['engine_total'], $b['currency'])) . ')' : '' ?></p><?php endif; ?>
     <?php if ($b['cancel_reason']): ?><p class="small"><b>Cancelled by <?= h($b['cancelled_by']) ?>:</b> <?= h($b['cancel_reason']) ?></p><?php endif; ?>
+    <h3>Add-ons</h3>
+    <?php $addonLines = booking_addon_rows($b); $canEditAddons = can('bookings.manage') && in_array($b['status'], ['pending', 'confirmed', 'checked_in'], true); ?>
+    <?php if (!$addonLines): ?><p class="muted small">None.</p><?php else: ?><ul class="addon-lines">
+      <?php foreach ($addonLines as $l): $info = json_decode((string)$l['info'], true) ?: []; ?>
+        <li><b><?= h($l['name']) ?></b><?= $l['pricing_type'] === 'per_item' && (int)$l['quantity'] > 1 ? ' × ' . (int)$l['quantity'] : '' ?> — <?= h(money($l['total'], $b['currency'])) ?>
+          <?php foreach ($info as $k => $v): ?><br><small class="muted"><?= h($k) ?>: <?= h((string)$v) ?></small><?php endforeach; ?>
+          <?php if ($canEditAddons): ?><form method="post" action="<?= h($self) ?>" class="inline" onsubmit="return confirm('Remove this add-on? The booking total will go down.')"><?= csrf_field() ?><input type="hidden" name="do" value="addon_remove"><input type="hidden" name="line_id" value="<?= (int)$l['id'] ?>"><button class="link-btn" type="submit">Remove</button></form><?php endif; ?></li>
+      <?php endforeach; ?></ul><?php endif; ?>
+    <?php if ($canEditAddons && ($offer = active_addons($pid))): ?>
+      <details><summary>Add an add-on</summary>
+      <form method="post" action="<?= h($self) ?>" class="form"><?= csrf_field() ?><input type="hidden" name="do" value="addon_add">
+        <div class="grid-2"><div class="field"><label for="addon_id">Add-on</label><select id="addon_id" name="addon_id"><?php foreach ($offer as $a): ?><option value="<?= (int)$a['id'] ?>"><?= h($a['name'] . ' — ' . money($a['price'], $b['currency']) . ADDON_PRICE_SUFFIX[$a['pricing_type']]) ?></option><?php endforeach; ?></select></div>
+        <div class="field"><label for="addon_qty">Quantity (per-item add-ons)</label><input id="addon_qty" type="number" name="qty" min="1" max="50" value="1"></div></div>
+        <p class="muted small">Details like flight numbers can be added in a note. The total, service charge and VAT update straight away.</p>
+        <button class="btn ghost" type="submit">Add to booking</button>
+      </form></details>
+    <?php endif; ?>
     <?php if ($pb): ?><h3>Price</h3><?= price_breakdown_html($pb) ?><?php endif; ?>
   </section>
 

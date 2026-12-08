@@ -27,6 +27,12 @@ function email_html(array $p, string $heading, string $intro, array $b, string $
         'Paid' => $b['currency'] . ' ' . number_format((float)$b['amount_paid'], 2), 'Status' => booking_status_label($b)] as $k => $v) {
         $rows .= '<tr><td style="padding:6px 0;color:#5b6b60">' . h($k) . '</td><td style="padding:6px 0;font-weight:700;text-align:right">' . h((string)$v) . '</td></tr>';
     }
+    $pb = json_decode((string)($b['price_breakdown'] ?? ''), true) ?: [];
+    if ((float)($b['discount'] ?? 0) > 0) $rows .= '<tr><td style="padding:6px 0;color:#5b6b60">Discount' . (!empty($b['promo_code']) ? ' (' . h($b['promo_code']) . ')' : '') . '</td><td style="padding:6px 0;font-weight:700;text-align:right;color:#1d7a3e">−' . h($b['currency'] . ' ' . number_format((float)$b['discount'], 2)) . '</td></tr>';
+    foreach ($pb['addons'] ?? [] as $a) {
+        $info = implode(', ', array_map(fn($k, $v) => "$k: $v", array_keys($a['info'] ?? []), array_values($a['info'] ?? [])));
+        $rows .= '<tr><td style="padding:6px 0;color:#5b6b60">Add-on: ' . h($a['name']) . ((int)$a['quantity'] > 1 && $a['pricing_type'] === 'per_item' ? ' × ' . (int)$a['quantity'] : '') . ($info !== '' ? '<br><small>' . h($info) . '</small>' : '') . '</td><td style="padding:6px 0;font-weight:700;text-align:right">' . h($b['currency'] . ' ' . number_format((float)$a['total'], 2)) . '</td></tr>';
+    }
     $btn = $link ? '<p style="margin:24px 0 0"><a href="' . h($link) . '" style="background:' . $c2 . ';color:#10261a;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:800">' . h($linkText) . '</a></p>' : '';
     return '<div style="background:#F4F7F1;padding:24px;font-family:Arial,sans-serif;color:#10261a"><div style="max-width:560px;margin:auto;background:#fff;border-radius:18px;overflow:hidden">'
         . '<div style="background:' . $c1 . ';color:#fff;padding:20px 24px;font-size:18px;font-weight:800">' . h($p['name']) . '</div>'

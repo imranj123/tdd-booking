@@ -80,25 +80,8 @@ function create_hold(array $property, array $search, array $selection, array $gu
 
         $rooms = [];
         foreach ($alloc as $rtId => $list) foreach ($list as $i => [$a, $c]) $rooms[] = ['room_type' => $types[$rtId], 'adults' => $a, 'children' => $c, 'unit' => $picked[$rtId][$i]];
-        // Infants: free. If they take a place they were allocated as children; move them out of the paid child count.
-        foreach ($rooms as &$rm) { $rm['infants'] = 0; $rm['extra_beds'] = 0; }
-        unset($rm);
+        $rooms = room_extras($rooms, $search, $selection, $types, $opts['beds'] ?? []);
         $inf = (int)($search['infants'] ?? 0);
-        if ($inf && ($left = (int)($search['infants_in_children'] ?? 0))) {
-            foreach ($rooms as &$rm) { $t = min($left, $rm['children']); $rm['children'] -= $t; $rm['infants'] = $t; $left -= $t; }
-            unset($rm);
-        } elseif ($inf) $rooms[0]['infants'] = $inf;
-        // Extra beds, spread over the rooms of each type.
-        foreach (($opts['beds'] ?? []) as $rtId => $n) {
-            $n = (int)$n;
-            if ($n <= 0 || !isset($selection[(int)$rtId])) continue;
-            $max = (int)$types[(int)$rtId]['extra_bed_max'] * $selection[(int)$rtId];
-            if ($n > $max) throw new HoldConflict($max ? 'Only ' . $max . ' extra bed' . ($max === 1 ? '' : 's') . ' fit in ' . $types[(int)$rtId]['name'] . '.' : $types[(int)$rtId]['name'] . ' has no extra beds.');
-            while ($n > 0) foreach ($rooms as &$rm) {
-                if ($n > 0 && (int)$rm['room_type']['id'] === (int)$rtId && $rm['extra_beds'] < (int)$types[(int)$rtId]['extra_bed_max']) { $rm['extra_beds']++; $n--; }
-            }
-            unset($rm);
-        }
         $guestsPaid = array_sum(array_map(fn($x) => $x['adults'] + $x['children'], $rooms));
         $price = price_booking($property, $search['check_in'], $search['check_out'], $rooms, ['addons' => $opts['addons'] ?? [], 'promo_code' => $opts['promo_code'] ?? null,
             'email' => $guest['email'] ?? '', 'enforce_lead' => $opts['enforce_lead'] ?? true, 'guests' => $guestsPaid]);
@@ -182,4 +165,33 @@ function expire_holds(): array
         if ($n) log_activity('booking.expired', ['property_id' => (int)$b['property_id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference']]]);
     }
     return ['rows' => $deleted, 'bookings' => count($expired)];
+}
+
+
+/**
+ * Puts infants and extra beds on the allocated rooms. Infants are free: if they take a place they were allocated as
+ * children and move out of the paid child count. Extra beds are spread over the rooms of each type.
+ * Throws HoldConflict when more beds are asked for than fit.
+ */
+function room_extras(array $rooms, array $search, array $selection, array $types, array $beds): array
+{
+    foreach ($rooms as &$rm) { $rm['infants'] = 0; $rm['extra_beds'] = 0; }
+    unset($rm);
+    $inf = (int)($search['infants'] ?? 0);
+    if ($inf && ($left = (int)($search['infants_in_children'] ?? 0))) {
+        foreach ($rooms as &$rm) { $t = min($left, $rm['children']); $rm['children'] -= $t; $rm['infants'] = $t; $left -= $t; }
+        unset($rm);
+    } elseif ($inf) $rooms[0]['infants'] = $inf;
+    // Extra beds, spread over the rooms of each type.
+    foreach (($beds) as $rtId => $n) {
+        $n = (int)$n;
+        if ($n <= 0 || !isset($selection[(int)$rtId])) continue;
+        $max = (int)$types[(int)$rtId]['extra_bed_max'] * $selection[(int)$rtId];
+        if ($n > $max) throw new HoldConflict($max ? 'Only ' . $max . ' extra bed' . ($max === 1 ? '' : 's') . ' fit in ' . $types[(int)$rtId]['name'] . '.' : $types[(int)$rtId]['name'] . ' has no extra beds.');
+        while ($n > 0) foreach ($rooms as &$rm) {
+            if ($n > 0 && (int)$rm['room_type']['id'] === (int)$rtId && $rm['extra_beds'] < (int)$types[(int)$rtId]['extra_bed_max']) { $rm['extra_beds']++; $n--; }
+        }
+        unset($rm);
+    }
+    return $rooms;
 }

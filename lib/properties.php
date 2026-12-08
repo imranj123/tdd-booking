@@ -8,7 +8,7 @@ const PROPERTY_GROUPS = [
     'basics' => ['name', 'slug', 'code', 'type', 'status', 'plan_id'],
     'contact' => ['email', 'phone', 'whatsapp', 'address', 'city', 'district', 'country', 'latitude', 'longitude', 'description'],
     'stay' => ['check_in_time', 'check_out_time', 'currency', 'timezone'],
-    'policies' => ['vat_percent', 'service_charge_percent', 'deposit_type', 'deposit_percent', 'auto_confirm_pay_at_property', 'guest_cancel_days', 'cancellation_policy', 'terms', 'report_noshow_revenue', 'report_exclude_owner_blocks'],
+    'policies' => ['vat_percent', 'service_charge_percent', 'deposit_type', 'deposit_percent', 'auto_confirm_pay_at_property', 'guest_cancel_days', 'cancellation_policy', 'terms', 'report_noshow_revenue', 'report_exclude_owner_blocks', 'infant_max_age', 'child_max_age', 'infants_count_occupancy', 'allow_deal_stacking'],
     'branding' => ['primary_color', 'secondary_color'],
 ];
 
@@ -45,6 +45,10 @@ function property_defs(): array
         'guest_cancel_days' => ['label' => 'Guests can cancel online until (days before check-in)', 'type' => 'int', 'min' => 0, 'max' => 365, 'help' => 'Leave empty if guests must contact you to cancel.'],
         'report_noshow_revenue' => ['label' => 'No-shows in reports', 'type' => 'select', 'options' => ['paid' => 'Count only what the guest paid', 'total' => 'Count the full booking value', 'none' => 'Leave them out'], 'default' => 'paid'],
         'report_exclude_owner_blocks' => ['label' => 'Owner blocks reduce available room nights in reports', 'type' => 'checkbox', 'help' => 'Off: blocked nights still count as available (only maintenance is removed).'],
+        'infant_max_age' => ['label' => 'Infants are aged up to', 'type' => 'int', 'min' => 0, 'max' => 5, 'default' => 5, 'help' => 'Infants stay free.'],
+        'child_max_age' => ['label' => 'Children are aged up to', 'type' => 'int', 'min' => 1, 'max' => 17, 'default' => 11, 'help' => 'Older children are charged as adults.'],
+        'infants_count_occupancy' => ['label' => 'Infants count toward room occupancy', 'type' => 'checkbox'],
+        'allow_deal_stacking' => ['label' => 'Let a promo code combine with automatic deals', 'type' => 'checkbox', 'help' => 'Off: the guest gets the single best discount.'],
         'cancellation_policy' => ['label' => 'Cancellation policy', 'type' => 'textarea', 'maxlen' => 5000, 'rows' => 5],
         'terms' => ['label' => 'Terms & conditions', 'type' => 'textarea', 'maxlen' => 20000, 'rows' => 6],
         'primary_color' => ['label' => 'Primary colour', 'type' => 'color', 'help' => 'Used for the dashboard header and buttons.'],

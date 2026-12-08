@@ -39,7 +39,7 @@ function dashboard_nav(): array
     $account[] = ['/dashboard/team', 'Team', 'users'];
     return [
         'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar']],
-        'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag']], can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', 'TDD billing', 'card']] : []),
+        'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag'], ['/dashboard/promotions', 'Promotions', 'tag'], ['/dashboard/addons', 'Add-ons', 'card']], can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', 'TDD billing', 'card']] : []),
         'Account' => $account,
     ];
 }
@@ -64,7 +64,7 @@ function layout_start(string $title, array $o = []): void
 <title><?= h($title) ?> · <?= h($p['name'] ?? 'TDD Booking') ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=6">
+<link rel="stylesheet" href="/assets/app.css?v=7">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
 <script src="/assets/app.js?v=4" defer></script>
 </head>

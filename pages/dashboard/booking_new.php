@@ -13,7 +13,7 @@ $price = null;
 $fail = null;
 
 if (is_post()) {
-    $v = array_map(fn($x) => is_string($x) ? trim($x) : $x, array_intersect_key($_POST, array_flip(['check_in', 'check_out', 'adults', 'children', 'name', 'email', 'phone', 'country', 'special_requests', 'override_total', 'override_reason', 'qty', 'go'])));
+    $v = array_map(fn($x) => is_string($x) ? trim($x) : $x, array_intersect_key($_POST, array_flip(['check_in', 'check_out', 'adults', 'children', 'name', 'email', 'phone', 'country', 'special_requests', 'override_total', 'override_reason', 'qty', 'go', 'promo_code'])));
     [$search, $serr] = validate_search($p, $v);
     $errors += $serr;
     if (!$serr) {
@@ -34,7 +34,7 @@ if (is_post()) {
     if (($v['go'] ?? '') === 'save' && !$errors && !$fail && $price) {
         try {
             $b = create_manual_booking($p, $search, $sel, ['name' => $v['name'], 'email' => mb_strtolower($v['email'] ?? ''), 'phone' => $v['phone'],
-                'country' => isset(COUNTRIES[$v['country'] ?? '']) ? $v['country'] : null, 'special_requests' => ($v['special_requests'] ?? '') ?: null], $override);
+                'country' => isset(COUNTRIES[$v['country'] ?? '']) ? $v['country'] : null, 'special_requests' => ($v['special_requests'] ?? '') ?: null], $override, ($v['promo_code'] ?? '') !== '' ? ['promo_code' => $v['promo_code']] : []);
             flash('Booking ' . $b['reference'] . ' created and confirmed.');
             redirect('/dashboard/bookings/' . (int)$b['id']);
         } catch (HoldConflict $e) {
@@ -71,6 +71,7 @@ page_head('New booking', 'For walk-ins, phone and WhatsApp bookings. Rooms are c
     <?= field('email', ['label' => 'Email (for the confirmation)', 'type' => 'email', 'maxlen' => 190], $v['email'] ?? '', $errors['email'] ?? null) ?>
     <?= field('country', ['label' => 'Country', 'type' => 'select', 'options' => array_combine(array_keys(COUNTRIES), array_keys(COUNTRIES))], $v['country'] ?? '', null) ?>
   </div>
+  <?= field('promo_code', ['label' => 'Promo code (optional)', 'maxlen' => 40, 'help' => 'Add-ons can be added on the booking once it is created.'], $v['promo_code'] ?? '', $errors['promo_code'] ?? null) ?>
   <?= field('special_requests', ['label' => 'Requests', 'type' => 'textarea', 'rows' => 2, 'maxlen' => 2000], $v['special_requests'] ?? '', $errors['special_requests'] ?? null) ?>
   <?php if ($price): ?><h2>Price</h2><?= price_breakdown_html($price) ?><?php endif; ?>
   <?php if ($canOverride): ?>

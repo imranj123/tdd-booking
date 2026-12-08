@@ -143,6 +143,11 @@ function booking_voucher_pdf(array $booking, array $property): string
         $y += $bold ? 20 : 17;
     };
     foreach ($pb['rooms'] ?? [] as $r) $line($r['name'] . ' (' . count($r['nights']) . ' nights)', $money($r['line_total']));
+    foreach ($pb['discounts'] ?? [] as $d) $line('Discount: ' . $d['name'], '-' . $money($d['amount']));
+    foreach ($pb['addons'] ?? [] as $a) {
+        $line('Add-on: ' . $a['name'] . ($a['pricing_type'] === 'per_item' && (int)$a['quantity'] > 1 ? ' x ' . (int)$a['quantity'] : ''), $money($a['total']));
+        foreach ($a['info'] ?? [] as $k => $v) if ((string)$v !== '') { $pdf->text(52, $y - 4, $k . ': ' . $v, 8.5, false, '#6B7C70'); $y += 11; }
+    }
     if ($booking['override_reason']) $line('Price agreed with the property', '');
     $line('Subtotal', $money($booking['subtotal']));
     if ((float)$booking['service_charge']) $line('Service charge', $money($booking['service_charge']));

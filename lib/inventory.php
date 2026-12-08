@@ -24,6 +24,8 @@ function room_type_defs(): array
         'base_rate' => ['label' => 'Base rate per night', 'type' => 'decimal', 'required' => true, 'min' => 0.01, 'max' => 99999999, 'help' => 'Used on nights no season covers.'],
         'extra_adult_rate' => ['label' => 'Extra adult per night', 'type' => 'decimal', 'min' => 0, 'max' => 99999999],
         'extra_child_rate' => ['label' => 'Extra child per night', 'type' => 'decimal', 'min' => 0, 'max' => 99999999],
+        'extra_bed_max' => ['label' => 'Extra beds allowed', 'type' => 'int', 'min' => 0, 'max' => 10, 'default' => 0],
+        'extra_bed_rate' => ['label' => 'Extra bed per night', 'type' => 'decimal', 'min' => 0, 'max' => 99999999],
     ];
 }
 

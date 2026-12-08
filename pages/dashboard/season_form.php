@@ -31,7 +31,7 @@ if (is_post()) {
 }
 
 $defs = season_defs(scoped_rows('room_types', '1 = 1', [], 'is_active DESC, sort_order, id'));
-foreach (['nightly_rate', 'weekend_rate'] as $f) $defs[$f]['label'] .= ' (' . $p['currency'] . ')';
+foreach (['nightly_rate', 'weekend_rate', 'extra_adult_rate', 'extra_child_rate'] as $f) $defs[$f]['label'] .= ' (' . $p['currency'] . ')';
 $defs['weekend_rate']['help'] = 'Used on ' . implode(' and ', array_map(fn($d) => WEEKDAY_NAMES[$d], weekend_nights($p)) ?: ['no']) . ' nights. Leave empty to use the nightly rate every night.';
 $values['room_type_id'] = (string)($values['room_type_id'] ?? '');
 
@@ -44,6 +44,7 @@ if ($errors) echo '<div class="flash err" role="alert">' . h($errors['start_date
   <div class="grid-2"><?= fields($defs, ['name', 'room_type_id'], $values, $errors) ?></div>
   <div class="grid-2"><?= fields($defs, ['start_date', 'end_date'], $values, $errors) ?></div>
   <div class="grid-3"><?= fields($defs, ['nightly_rate', 'weekend_rate', 'min_nights'], $values, $errors) ?></div>
+  <div class="grid-2"><?= fields($defs, ['extra_adult_rate', 'extra_child_rate'], $values, $errors) ?></div>
   <div class="form-actions"><button class="btn pri" type="submit"><?= $s ? 'Save season' : 'Add season' ?></button></div>
 </form>
 <?php layout_end();

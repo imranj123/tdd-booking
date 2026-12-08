@@ -91,6 +91,13 @@ function routes(): array
         ['GET|POST', '/dashboard/rates', 'dashboard', 'dashboard/rates', ['post_perm' => 'inventory.edit']],
         ['GET|POST', '/dashboard/rates/seasons/new', 'dashboard', 'dashboard/season_form', ['perm' => 'inventory.edit']],
         ['GET|POST', '/dashboard/rates/seasons/{id}', 'dashboard', 'dashboard/season_form', ['perm' => 'inventory.edit']],
+        ['GET', '/dashboard/promotions', 'dashboard', 'dashboard/promotions'],
+        ['GET|POST', '/dashboard/promotions/new', 'dashboard', 'dashboard/promotions', ['perm' => 'inventory.edit', 'id' => 'new']],
+        ['GET|POST', '/dashboard/promotions/{id}', 'dashboard', 'dashboard/promotions', ['perm' => 'inventory.edit']],
+        ['GET', '/dashboard/addons', 'dashboard', 'dashboard/addons'],
+        ['GET', '/dashboard/addons/schedule', 'dashboard', 'dashboard/addons', ['id' => 'schedule']],
+        ['GET|POST', '/dashboard/addons/new', 'dashboard', 'dashboard/addons', ['perm' => 'inventory.edit', 'id' => 'new']],
+        ['GET|POST', '/dashboard/addons/{id}', 'dashboard', 'dashboard/addons', ['perm' => 'inventory.edit']],
         ['GET|POST', '/dashboard/settings', 'dashboard', 'dashboard/settings', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/policies', 'dashboard', 'dashboard/settings_policies', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/branding', 'dashboard', 'dashboard/settings_branding', ['perm' => 'settings.edit']],
@@ -157,7 +164,7 @@ function handle_request(): void
         if (!$p) abort(404, 'There is no booking site at this address.');
         if (preg_match('#^/media/logo/(\d+)$#', $path, $m) && (int)$m[1] === (int)$p['id']) { run_page('media_logo', ['id' => $m[1]]); return; }
         if (preg_match(route_regex('/media/photos/{pid}/{file}'), $path, $m) && (int)$m['pid'] === (int)$p['id']) { run_page('media_photo', ['pid' => $m['pid'], 'file' => $m['file']]); return; }
-        if (!preg_match('#^/(details|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
+        if (!preg_match('#^/(details|extras|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
         run_page('public/booking', ['property' => $p, 'base' => '', 'sub' => $m[1] ?? '']);
         return;
     }
@@ -178,12 +185,12 @@ function handle_request(): void
         if ($method === 'POST' && !in_array($zone, ['system', 'webhook'], true)) check_csrf();
         if (!empty($opts['perm']) && !can($opts['perm'])) abort(403, 'Your role on this property can\'t open this page.');
         if ($method === 'POST' && !empty($opts['post_perm']) && !can($opts['post_perm'])) abort(403, 'Only the property owner can do this.');
-        run_page($page, $params + array_intersect_key($opts, ['csv' => 1, 'pdf' => 1]));
+        run_page($page, $params + array_intersect_key($opts, ['csv' => 1, 'pdf' => 1, 'id' => 1]));
         return;
     }
 
     // 3. booking.thedifferencedigital.com/{slug} → property's public booking page.
-    if (preg_match('#^/([a-z0-9-]+)(?:/(details|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]))) {
+    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]))) {
         run_page('public/booking', ['property' => $p, 'base' => '/' . $m[1], 'sub' => $m[2] ?? '']);
         return;
     }

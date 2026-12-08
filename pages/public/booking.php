@@ -12,7 +12,7 @@ $sub = $params['sub'];
 $pid = (int)$p['id'];
 $cur = $p['currency'];
 $url = fn(string $path = '', array $q = []) => (($base . $path) ?: '/') . ($q ? '?' . http_build_query($q) : '');
-$sq = fn(array $s) => ['check_in' => $s['check_in'], 'check_out' => $s['check_out'], 'adults' => $s['adults'], 'children' => $s['children']];
+$sq = fn(array $s) => $s['query'] ?? ['check_in' => $s['check_in'], 'check_out' => $s['check_out'], 'adults' => $s['adults'], 'children' => $s['children']];
 $wa = preg_replace('/\D/', '', (string)$p['whatsapp']);
 $photos = rows('SELECT * FROM property_photos WHERE property_id = ? ORDER BY sort_order, id LIMIT 6', [$pid]);
 
@@ -57,14 +57,68 @@ if (($sub === '' || $sub === 'details') && booking_page_suspended($p)) {
     return;
 }
 
+/* ======================= Enhance your stay: add-ons and extra beds ======================= */
+$typesById = function () use ($pid): array { $t = []; foreach (rows('SELECT * FROM room_types WHERE property_id = ? AND is_active = 1', [$pid]) as $r) $t[(int)$r['id']] = $r; return $t; };
+$extrasIn = fn(array $in) => ['addons' => addon_selection_from($in), 'beds' => array_filter(array_map('intval', is_array($in['beds'] ?? null) ? $in['beds'] : []), fn($n) => $n > 0)];
+$extrasQuery = fn(array $x) => array_filter(['addons' => $x['addons'] ?: null, 'beds' => $x['beds'] ?: null]);
+if ($sub === 'extras') {
+    [$search, $serr] = validate_search($p, $_GET);
+    if ($serr) { flash(implode(' ', $serr), 'err'); redirect($url()); }
+    [$sel, $rooms, $err] = check_selection($p, $search, $_GET['qty'] ?? []);
+    if ($err) { flash($err, 'err'); redirect($url('', $sq($search))); }
+    $types = $typesById();
+    $x = $extrasIn($_GET);
+    $offer = [];
+    foreach (active_addons($pid) as $a) if (!addon_offerable($p, $a, $search['check_in'], array_keys($sel))) $offer[] = $a;
+    $bedTypes = array_filter(array_keys($sel), fn($id) => (int)$types[$id]['extra_bed_max'] > 0 && $types[$id]['extra_bed_rate'] !== null);
+    $next = $url('/details', $sq($search) + ['qty' => $sel]);
+    if (!$offer && !$bedTypes) redirect($next);
+    $guests = $search['adults'] + $search['children'] - (int)($search['infants_in_children'] ?? 0);
+    $head('Enhance your stay'); ?>
+  <ol class="steps" aria-label="Booking steps"><li class="done">Dates</li><li class="done">Rooms</li><li class="on" aria-current="step">Extras</li><li>Your details</li><li>Review &amp; pay</li></ol>
+  <form method="get" action="<?= h($url('/details')) ?>" class="card form g-main">
+    <?php foreach ($sq($search) as $k => $val): if (is_array($val)) { foreach ($val as $i => $vv): ?><input type="hidden" name="<?= h($k) ?>[<?= (int)$i ?>]" value="<?= h((string)$vv) ?>"><?php endforeach; continue; } ?><input type="hidden" name="<?= h($k) ?>" value="<?= h((string)$val) ?>"><?php endforeach; ?>
+    <?php foreach ($sel as $rid => $q): ?><input type="hidden" name="qty[<?= (int)$rid ?>]" value="<?= (int)$q ?>"><?php endforeach; ?>
+    <h1 class="g-title">Enhance your stay</h1>
+    <p class="muted">All optional. You can also ask us for these later.</p>
+    <?php foreach ($bedTypes as $rid): $max = (int)$types[$rid]['extra_bed_max'] * $sel[$rid]; ?>
+      <div class="addon-card"><div><b>Extra bed · <?= h($types[$rid]['name']) ?></b><small><?= h(money($types[$rid]['extra_bed_rate'], $cur)) ?> / night</small></div>
+        <label class="sr-only" for="bed<?= (int)$rid ?>">Extra beds</label><select id="bed<?= (int)$rid ?>" name="beds[<?= (int)$rid ?>]"><?php for ($i = 0; $i <= $max; $i++): ?><option<?= (int)($x['beds'][$rid] ?? 0) === $i ? ' selected' : '' ?>><?= $i ?></option><?php endfor; ?></select></div>
+    <?php endforeach; ?>
+    <?php foreach ($offer as $a): $aid = (int)$a['id']; $cur_qty = (int)($x['addons'][$aid]['qty'] ?? 0); ?>
+      <div class="addon-card">
+        <?php if ($a['photo_path']): ?><img src="<?= h(photo_url($pid, $a['photo_path'])) ?>" alt="" loading="lazy"><?php endif; ?>
+        <div><b><?= h($a['name']) ?></b><small><?= h(money($a['price'], $cur) . ADDON_PRICE_SUFFIX[$a['pricing_type']]) ?><?= in_array($a['pricing_type'], ['per_guest', 'per_guest_night'], true) ? ' · ' . $guests . ' guests' : '' ?></small>
+          <?php if ($a['description']): ?><p class="small muted"><?= h($a['description']) ?></p><?php endif; ?>
+          <?php foreach (addon_info_fields($a) as $label): ?><label class="small"><?= h($label) ?> <input type="text" name="addons[<?= $aid ?>][info][<?= h($label) ?>]" value="<?= h($x['addons'][$aid]['info'][$label] ?? '') ?>" maxlength="200"></label><?php endforeach; ?>
+        </div>
+        <?php if ($a['pricing_type'] === 'per_item'): ?>
+          <label class="sr-only" for="ad<?= $aid ?>">Quantity</label><select id="ad<?= $aid ?>" name="addons[<?= $aid ?>][qty]"><?php for ($i = 0; $i <= (int)$a['max_quantity']; $i++): ?><option<?= $cur_qty === $i ? ' selected' : '' ?>><?= $i ?></option><?php endfor; ?></select>
+        <?php else: ?>
+          <label class="addon-check"><input type="checkbox" name="addons[<?= $aid ?>][qty]" value="1"<?= $cur_qty ? ' checked' : '' ?>> Add</label>
+        <?php endif; ?>
+      </div>
+    <?php endforeach; ?>
+    <div class="form-actions"><button class="btn accent lg" type="submit">Continue</button> <a class="btn ghost" href="<?= h($next) ?>">Skip</a></div>
+  </form>
+<?php
+    $foot();
+    return;
+}
+
 /* ======================= Details: guest form and hold ======================= */
 if ($sub === 'details') {
     [$search, $serr] = validate_search($p, $_GET);
     if ($serr) { flash(implode(' ', $serr), 'err'); redirect($url()); }
     [$sel, $rooms, $err] = check_selection($p, $search, $_GET['qty'] ?? []);
     if ($err) { flash($err, 'err'); redirect($url('', $sq($search))); }
-    $price = price_booking($p, $search['check_in'], $search['check_out'], $rooms);
-    $self = $url('/details', $sq($search) + ['qty' => $sel]);
+    $x = $extrasIn($_GET);
+    $back = $url('/extras', $sq($search) + ['qty' => $sel] + $extrasQuery($x));
+    try { $rooms = room_extras($rooms, $search, $sel, $typesById(), $x['beds']); } catch (HoldConflict $e) { flash($e->getMessage(), 'err'); redirect($back); }
+    $price = price_booking($p, $search['check_in'], $search['check_out'], $rooms, ['addons' => $x['addons'],
+        'guests' => array_sum(array_map(fn($r) => $r['adults'] + $r['children'], $rooms))]);
+    if ($price['addon_errors']) { flash(implode(' ', $price['addon_errors']), 'err'); redirect($back); }
+    $self = $url('/details', $sq($search) + ['qty' => $sel] + $extrasQuery($x));
 
     $v = ['dial' => '94', 'country' => 'Sri Lanka'];
     $errors = [];
@@ -83,7 +137,7 @@ if ($sub === 'details') {
         if (!$errors) {
             try {
                 $b = create_hold($p, $search, $sel, ['name' => $v['name'], 'email' => mb_strtolower($v['email']), 'phone' => '+' . $dial . ' ' . ltrim($num, '0'),
-                    'country' => $v['country'], 'special_requests' => ($v['special_requests'] ?? '') ?: null]);
+                    'country' => $v['country'], 'special_requests' => ($v['special_requests'] ?? '') ?: null], 'website', ['addons' => $x['addons'], 'beds' => $x['beds']]);
                 redirect($url('/review/' . $b['manage_token']));
             } catch (HoldConflict $e) {
                 flash($e->getMessage(), 'err');
@@ -94,7 +148,7 @@ if ($sub === 'details') {
 
     $head('Your details');
     ?>
-  <ol class="steps" aria-label="Booking steps"><li class="done">Dates</li><li class="done">Rooms</li><li class="on" aria-current="step">Your details</li><li>Review &amp; pay</li></ol>
+  <ol class="steps" aria-label="Booking steps"><li class="done">Dates</li><li class="done">Rooms</li><li class="done">Extras</li><li class="on" aria-current="step">Your details</li><li>Review &amp; pay</li></ol>
   <div class="g-grid">
     <form method="post" action="<?= h($self) ?>" class="card form g-main" novalidate>
       <?= csrf_field() ?>
@@ -125,7 +179,7 @@ if ($sub === 'details') {
       <h2>Your stay</h2>
       <p class="stay-dates"><b><?= h(date('D j M Y', strtotime($search['check_in']))) ?></b> → <b><?= h(date('D j M Y', strtotime($search['check_out']))) ?></b><br><span class="muted"><?= $search['nights'] ?> night<?= $search['nights'] === 1 ? '' : 's' ?> · <?= $search['adults'] ?> adult<?= $search['adults'] === 1 ? '' : 's' ?><?= $search['children'] ? ' · ' . $search['children'] . ' child' . ($search['children'] === 1 ? '' : 'ren') : '' ?></span></p>
       <?= price_breakdown_html($price) ?>
-      <p><a href="<?= h($url('', $sq($search))) ?>">Change rooms</a></p>
+      <p><a href="<?= h($url('', $sq($search))) ?>">Change rooms</a> · <a href="<?= h($back) ?>">Change extras</a></p>
     </aside>
   </div>
 <?php
@@ -168,6 +222,14 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
         }
         flash('Payment cancelled. Your rooms were released.', 'err');
         redirect($again);
+    }
+    if ($step === 'review' && is_post() && isset($_POST['promo_code'])) {
+        if (!$live) { flash('This hold has ended. Please search again.', 'err'); redirect($tok('review')); }
+        [$b, $perr, $note] = apply_promo_code($b, isset($_POST['remove']) ? '' : mb_substr((string)$_POST['promo_code'], 0, 40));
+        if ($perr) flash($perr, 'err');
+        elseif ($note) flash($note);
+        elseif (!isset($_POST['remove'])) flash('Code applied.');
+        redirect($tok('review'));
     }
     if ($step === 'review' && is_post()) {
         $provider = (string)($_POST['gateway'] ?? '');
@@ -270,7 +332,7 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
     // Review & pay
     $head('Review your booking');
     ?>
-  <ol class="steps" aria-label="Booking steps"><li class="done">Dates</li><li class="done">Rooms</li><li class="done">Your details</li><li class="on" aria-current="step">Review &amp; pay</li></ol>
+  <ol class="steps" aria-label="Booking steps"><li class="done">Dates</li><li class="done">Rooms</li><li class="done">Extras</li><li class="done">Your details</li><li class="on" aria-current="step">Review &amp; pay</li></ol>
   <div class="g-grid">
     <section class="card g-main">
       <p class="eyebrow">Booking <?= h($b['reference']) ?></p>
@@ -288,6 +350,12 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
       <?php endif; ?>
       <?php $facts(); ?>
       <?php if ($live): ?>
+        <form method="post" action="<?= h($tok('review')) ?>" class="promo-form">
+          <?= csrf_field() ?>
+          <label for="promo">Promo code</label>
+          <div class="inline-form"><input id="promo" name="promo_code" value="<?= h($b['promo_code'] ?? '') ?>" maxlength="40" autocomplete="off" autocapitalize="characters">
+            <button class="btn" type="submit">Apply</button><?php if ($b['promo_code']): ?><button class="btn ghost" type="submit" name="remove" value="1">Remove</button><?php endif; ?></div>
+        </form>
         <div class="pay-box">
           <h2>Payment</h2>
           <?php if ($gws): ?>
@@ -320,7 +388,8 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
 /* ======================= Search & results ======================= */
 $hasSearch = isset($_GET['check_in']) || isset($_GET['check_out']);
 [$search, $serr] = $hasSearch ? validate_search($p, $_GET) : [null, []];
-$results = $search ? search_results($p, $search) : [];
+$needAges = $search && $search['query']['children'] > 0 && $search['ages'] === null;
+$results = $search && !$needAges ? search_results($p, $search) : [];
 $v = $search ?? ['check_in' => query('check_in'), 'check_out' => query('check_out'), 'adults' => query('adults', '2'), 'children' => query('children', '0')];
 
 $head($search ? 'Choose your rooms' : $p['name']);
@@ -344,12 +413,22 @@ if (!$search): ?>
   </section>
   <?php if ($p['description']): ?><section class="card public-about"><h2>About</h2><p><?= nl2br(h($p['description'])) ?></p></section><?php endif; ?>
 <?php else: ?>
-  <ol class="steps" aria-label="Booking steps"><li class="done">Dates</li><li class="on" aria-current="step">Rooms</li><li>Your details</li><li>Review &amp; pay</li></ol>
-  <?php if (!$results): ?>
+  <ol class="steps" aria-label="Booking steps"><li class="done">Dates</li><li class="on" aria-current="step">Rooms</li><li>Extras</li><li>Your details</li><li>Review &amp; pay</li></ol>
+  <?php if ($needAges): ?>
+    <form method="get" action="<?= h($url()) ?>" class="card form">
+      <?php foreach (['check_in', 'check_out', 'adults', 'children'] as $k): ?><input type="hidden" name="<?= $k ?>" value="<?= h((string)$search['query'][$k]) ?>"><?php endforeach; ?>
+      <h2>How old are the children?</h2>
+      <p class="muted small">Ages on the day of check-in. Children up to <?= (int)$p['infant_max_age'] ?> stay free; from <?= (int)$p['child_max_age'] + 1 ?> they count as adults.</p>
+      <div class="ages-row"><?php for ($i = 0; $i < (int)$search['query']['children']; $i++): ?>
+        <label>Child <?= $i + 1 ?> <select name="ages[]" required><option value="">Age</option><?php for ($a = 0; $a <= 17; $a++): ?><option value="<?= $a ?>"><?= $a ?></option><?php endfor; ?></select></label>
+      <?php endfor; ?></div>
+      <button class="btn accent" type="submit">Show rooms</button>
+    </form>
+  <?php elseif (!$results): ?>
     <div class="card empty"><p>No rooms are set up for online booking yet.</p><?php $contact(); ?></div>
   <?php else: ?>
-  <form method="get" action="<?= h($url('/details')) ?>" class="results">
-    <?php foreach ($sq($search) as $k => $val): ?><input type="hidden" name="<?= h($k) ?>" value="<?= h((string)$val) ?>"><?php endforeach; ?>
+  <form method="get" action="<?= h($url('/extras')) ?>" class="results">
+    <?php foreach ($sq($search) as $k => $val): if (is_array($val)) { foreach ($val as $i => $vv): ?><input type="hidden" name="<?= h($k) ?>[<?= (int)$i ?>]" value="<?= h((string)$vv) ?>"><?php endforeach; continue; } ?><input type="hidden" name="<?= h($k) ?>" value="<?= h((string)$val) ?>"><?php endforeach; ?>
     <?php foreach ($results as $r):
         $rt = $r['room_type'];
         $rid = (int)$rt['id'];

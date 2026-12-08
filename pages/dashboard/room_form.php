@@ -99,7 +99,7 @@ $photos = $rt ? scoped_rows('room_type_photos', 'room_type_id = ?', [$rt['id']],
 $chosen = $rt ? room_type_amenity_ids($pid, (int)$rt['id']) : [];
 $defs = room_type_defs();
 $cur = h($p['currency']);
-foreach (['base_rate', 'extra_adult_rate', 'extra_child_rate'] as $f) $defs[$f]['label'] .= " ($cur)";
+foreach (['base_rate', 'extra_adult_rate', 'extra_child_rate', 'extra_bed_rate'] as $f) $defs[$f]['label'] .= " ($cur)";
 $dis = $edit ? '' : ' disabled';
 
 layout_start($rt ? $rt['name'] : 'New room type', ['zone' => 'dashboard', 'active' => '/dashboard/rooms']);
@@ -139,6 +139,9 @@ if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighte
   </div>
   <div class="grid-3">
     <?= fields($defs, ['base_rate', 'extra_adult_rate', 'extra_child_rate'], $values, $errors) ?>
+  </div>
+  <div class="grid-2">
+    <?= fields($defs, ['extra_bed_max', 'extra_bed_rate'], $values, $errors) ?>
   </div>
   </fieldset>
   <?php if ($edit): ?><div class="form-actions"><button class="btn pri" type="submit"><?= $rt ? 'Save' : 'Add room type' ?></button></div><?php endif; ?>

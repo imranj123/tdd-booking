@@ -92,6 +92,8 @@ function season_defs(array $roomTypes): array
         'nightly_rate' => ['label' => 'Nightly rate', 'type' => 'decimal', 'required' => true, 'min' => 0.01, 'max' => 99999999],
         'weekend_rate' => ['label' => 'Weekend night rate', 'type' => 'decimal', 'min' => 0.01, 'max' => 99999999, 'help' => 'Leave empty to use the nightly rate every night.'],
         'min_nights' => ['label' => 'Minimum nights', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 30, 'default' => 1, 'help' => 'Applies when the stay starts in this season.'],
+        'extra_adult_rate' => ['label' => 'Extra adult per night', 'type' => 'decimal', 'min' => 0, 'max' => 99999999, 'help' => 'Empty: use the room type rate.'],
+        'extra_child_rate' => ['label' => 'Extra child per night', 'type' => 'decimal', 'min' => 0, 'max' => 99999999, 'help' => 'Empty: use the room type rate.'],
     ];
 }
 
@@ -99,7 +101,7 @@ function season_defs(array $roomTypes): array
 function validate_season(int $propertyId, array $in, ?int $id = null): array
 {
     $roomTypes = rows('SELECT id, name FROM room_types WHERE property_id = ? ORDER BY sort_order, name', [$propertyId]);
-    $names = ['name', 'room_type_id', 'start_date', 'end_date', 'nightly_rate', 'weekend_rate', 'min_nights'];
+    $names = ['name', 'room_type_id', 'start_date', 'end_date', 'nightly_rate', 'weekend_rate', 'min_nights', 'extra_adult_rate', 'extra_child_rate'];
     [$data, $errors] = validate_fields(season_defs($roomTypes), $names, $in);
     $data['room_type_id'] = ($data['room_type_id'] ?? '') !== '' && $data['room_type_id'] !== null ? (int)$data['room_type_id'] : null;
     if (!isset($errors['start_date'], $errors['end_date']) && $data['start_date'] && $data['end_date'] && $data['end_date'] < $data['start_date']) {

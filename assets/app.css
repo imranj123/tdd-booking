@@ -490,3 +490,13 @@ main.public { max-width: 1120px; padding-top: 18px; }
 .bar:hover span{background:#D4F26A}
 .bar small{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-size:10px;color:#5b6b60;white-space:nowrap;overflow:hidden}
 .banner-warn{background:#fff4d6;border:1px solid #f1d58a;border-radius:14px;padding:10px 14px;margin-bottom:12px}
+/* Extras step, promo, ages */
+.addon-card{display:flex;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid #e3eadf}
+.addon-card>div{flex:1;display:flex;flex-direction:column;gap:3px}.addon-card small{color:#5b6b60}
+.addon-card img{width:84px;height:64px;object-fit:cover;border-radius:12px}
+.addon-card label.small{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.addon-check{white-space:nowrap;font-weight:700}
+.promo-form{margin:16px 0}.promo-form label{font-weight:700;font-size:14px}
+.ages-row{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 14px}
+.br-discount td{color:#1d7a3e;font-weight:700}
+.link-btn{background:none;border:0;color:#b3261e;font-weight:700;cursor:pointer;padding:0 0 0 8px}.addon-lines{padding-left:18px}
