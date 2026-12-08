@@ -86,6 +86,6 @@ if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighte
   <div class="form-actions"><button class="btn pri" type="submit">Save promotion</button></div>
 </form>
 <?php if ($pr): ?>
-<form method="post" action="<?= h($self) ?>" class="card" onsubmit="return confirm('Delete this promotion?')"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><button class="btn ghost" type="submit">Delete promotion</button></form>
+<form method="post" action="<?= h($self) ?>" class="card" data-confirm="Delete this promotion?"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><button class="btn ghost" type="submit">Delete promotion</button></form>
 <?php endif;
 layout_end();

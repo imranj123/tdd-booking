@@ -166,7 +166,7 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
       <?php foreach ($addonLines as $l): $info = json_decode((string)$l['info'], true) ?: []; ?>
         <li><b><?= h($l['name']) ?></b><?= $l['pricing_type'] === 'per_item' && (int)$l['quantity'] > 1 ? ' × ' . (int)$l['quantity'] : '' ?> — <?= h(money($l['total'], $b['currency'])) ?>
           <?php foreach ($info as $k => $v): ?><br><small class="muted"><?= h($k) ?>: <?= h((string)$v) ?></small><?php endforeach; ?>
-          <?php if ($canEditAddons): ?><form method="post" action="<?= h($self) ?>" class="inline" onsubmit="return confirm('Remove this add-on? The booking total will go down.')"><?= csrf_field() ?><input type="hidden" name="do" value="addon_remove"><input type="hidden" name="line_id" value="<?= (int)$l['id'] ?>"><button class="link-btn" type="submit">Remove</button></form><?php endif; ?></li>
+          <?php if ($canEditAddons): ?><form method="post" action="<?= h($self) ?>" class="inline" data-confirm="Remove this add-on? The booking total will go down."><?= csrf_field() ?><input type="hidden" name="do" value="addon_remove"><input type="hidden" name="line_id" value="<?= (int)$l['id'] ?>"><button class="link-btn" type="submit">Remove</button></form><?php endif; ?></li>
       <?php endforeach; ?></ul><?php endif; ?>
     <?php if ($canEditAddons && ($offer = active_addons($pid))): ?>
       <details><summary>Add an add-on</summary>

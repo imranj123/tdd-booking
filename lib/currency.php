@@ -80,3 +80,13 @@ function refresh_exchange_rates(): int
     unset($GLOBALS['__fx_rates']);
     return $n;
 }
+
+// Called by the 5-minute cron: refreshes rates when none are newer than a day (so a missed daily job doesn't leave guests without
+// converted prices). After a failure it waits an hour before trying again.
+function refresh_exchange_rates_if_stale(): int
+{
+    $last = val('SELECT MAX(fetched_at) FROM exchange_rates');
+    if ($last && strtotime((string)$last) > time() - 86400) return 0;
+    if (val("SELECT id FROM activity_logs WHERE action = 'fx.refresh_failed' AND created_at > ? LIMIT 1", [date('Y-m-d H:i:s', time() - 3600)])) return 0;
+    return refresh_exchange_rates();
+}

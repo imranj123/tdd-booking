@@ -121,6 +121,6 @@ if ($errors) echo '<div class="flash err" role="alert">' . h($errors['photo'] ??
   <div class="form-actions"><button class="btn pri" type="submit">Save add-on</button></div>
 </form>
 <?php if ($a): ?>
-<form method="post" action="<?= h($self) ?>" class="card" onsubmit="return confirm('Delete this add-on?')"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><button class="btn ghost" type="submit">Delete add-on</button></form>
+<form method="post" action="<?= h($self) ?>" class="card" data-confirm="Delete this add-on?"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><button class="btn ghost" type="submit">Delete add-on</button></form>
 <?php endif;
 layout_end();
