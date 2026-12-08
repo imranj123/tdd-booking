@@ -126,6 +126,10 @@ function test_reports_are_tenant_scoped(): void
 
 /* ---------- Billing ---------- */
 
+// Billing bookings check in in 10 days and out in 11: they are billed in the check-out month.
+function bill_month(): string { return substr(add_days(date('Y-m-d'), 11), 0, 7); }
+function bill_next(): string { return date('Y-m', strtotime(bill_month() . '-01 +1 month')); }
+
 function bill_fixture(string $base = 'excl_tax', string $type = 'commission', string $fee = '0'): array
 {
     $plan = insert('plans', ['name' => 'Growth', 'billing_type' => $type, 'monthly_fee_lkr' => $type === 'commission' ? null : $fee, 'commission_percent' => '10.00',
@@ -139,10 +143,11 @@ function test_commission_uses_snapshot_rate_and_excludes_taxes_and_ota(): void
     [$p, $rt, $plan] = bill_fixture();
     $b = rep_book($p, $rt, add_days(date('Y-m-d'), 10), add_days(date('Y-m-d'), 11));
     assert_eq('10.00', $b['commission_rate_snapshot']);
-    $ota = rep_book($p, $rt, add_days(date('Y-m-d'), 20), add_days(date('Y-m-d'), 21));
+    $ota = rep_book($p, $rt, add_days(date('Y-m-d'), 9), add_days(date('Y-m-d'), 10));
+    if (substr($ota['check_out'], 0, 7) !== bill_month()) $ota = rep_book($p, $rt, add_days(date('Y-m-d'), 11), add_days(date('Y-m-d'), 12));
     q("UPDATE bookings SET source = 'ota' WHERE id = ?", [$ota['id']]);
     q("UPDATE plans SET commission_percent = 25.00 WHERE id = ?", [$plan]);   // later change: past bookings keep 10%
-    $st = generate_statement($p, date('Y-m'));
+    $st = generate_statement($p, bill_month());
     $lines = statement_lines($st);
     assert_eq(1, count($lines), 'OTA booking excluded');
     assert_eq('10000.00', $lines[0]['base'], '11,800 total minus VAT');
@@ -154,7 +159,7 @@ function test_commission_including_taxes_and_hybrid_fee(): void
 {
     [$p, $rt] = bill_fixture('incl_tax', 'hybrid', '5000.00');
     rep_book($p, $rt, add_days(date('Y-m-d'), 10), add_days(date('Y-m-d'), 11));
-    $st = generate_statement($p, date('Y-m'));
+    $st = generate_statement($p, bill_month());
     assert_eq('1180.00', $st['commission_amount']);
     assert_eq('5000.00', $st['monthly_fee']);
     assert_eq('6180.00', $st['total_due']);
@@ -164,12 +169,12 @@ function test_statement_generation_is_idempotent_and_drafts_refresh(): void
 {
     [$p, $rt] = bill_fixture();
     $b = rep_book($p, $rt, add_days(date('Y-m-d'), 10), add_days(date('Y-m-d'), 11));
-    generate_statement($p, date('Y-m'));
-    generate_statement($p, date('Y-m'));
+    generate_statement($p, bill_month());
+    generate_statement($p, bill_month());
     assert_eq(1, (int)val('SELECT COUNT(*) FROM statements'));
     assert_eq(1, (int)val('SELECT COUNT(*) FROM statement_lines'));
     cancel_booking($b, 'property', 'x');                              // cancelled before issue: drops off the draft
-    $st = generate_statement($p, date('Y-m'));
+    $st = generate_statement($p, bill_month());
     assert_eq('0.00', $st['total_due']);
     assert_eq(0, (int)val('SELECT COUNT(*) FROM statement_lines'));
 }
@@ -179,25 +184,25 @@ function test_issue_numbers_emails_pdf_and_late_cancellation_credit(): void
     [$p, $rt] = bill_fixture();
     $owner = owner_of($p);
     $b = rep_book($p, $rt, add_days(date('Y-m-d'), 10), add_days(date('Y-m-d'), 11));
-    $st = generate_statement($p, date('Y-m'));
+    $st = generate_statement($p, bill_month());
     $st = add_statement_adjustment($st, '-200.00', 'Welcome discount', null);
     assert_eq('800.00', $st['total_due']);
     $GLOBALS['__mail'] = [];
     $st = issue_statement($st);
     assert_eq('issued', $st['status']);
-    assert_eq('TDD-ST-' . date('ym') . '-0001', $st['number']);
+    assert_eq('TDD-ST-' . substr(bill_month(), 2, 2) . substr(bill_month(), 5, 2) . '-0001', $st['number']);
     $mail = $GLOBALS['__mail'][0];
     assert_eq($owner['email'], $mail['to']);
     assert_true(str_starts_with($mail['attachments'][0][2], '%PDF'));
-    assert_eq($st, generate_statement($p, date('Y-m')), 'issued statement never changes');
+    assert_eq($st, generate_statement($p, bill_month()), 'issued statement never changes');
     assert_throws(fn() => add_statement_adjustment($st, '1.00', 'late', null));
 
     cancel_booking($b, 'guest', 'changed plans');
-    $next = generate_statement($p, month_after(1));
+    $next = generate_statement($p, bill_next());
     $credit = array_values(array_filter(statement_lines($next), fn($l) => $l['kind'] === 'cancellation'));
     assert_eq(1, count($credit));
     assert_eq('-1000.00', $credit[0]['amount']);
-    generate_statement($p, month_after(1));
+    generate_statement($p, bill_next());
     assert_eq(1, (int)val("SELECT COUNT(*) FROM statement_lines WHERE kind = 'cancellation'"), 'credit only once');
 
     $st = mark_statement_paid($st, 'BOC-778812');
@@ -208,7 +213,7 @@ function test_overdue_flag_banner_and_optional_suspension(): void
 {
     [$p, $rt] = bill_fixture();
     rep_book($p, $rt, add_days(date('Y-m-d'), 10), add_days(date('Y-m-d'), 11));
-    $st = issue_statement(generate_statement($p, date('Y-m')));
+    $st = issue_statement(generate_statement($p, bill_month()));
     q('UPDATE statements SET due_at = ? WHERE id = ?', [date('Y-m-d H:i:s', time() - 31 * 86400), $st['id']]);
     assert_true(statement_is_overdue(row('SELECT * FROM statements WHERE id = ?', [$st['id']])));
     act_as(owner_of($p), $p);
@@ -222,7 +227,7 @@ function test_billing_pages_tenant_isolation_and_drafts_hidden(): void
 {
     [$p, $rt] = bill_fixture();
     rep_book($p, $rt, add_days(date('Y-m-d'), 10), add_days(date('Y-m-d'), 11));
-    $draft = generate_statement($p, date('Y-m'));
+    $draft = generate_statement($p, bill_month());
     act_as(owner_of($p), $p);
     assert_status(404, http('GET', '/dashboard/billing/' . $draft['id']), 'drafts are not shown to properties');
     $st = issue_statement($draft);
@@ -240,7 +245,7 @@ function test_admin_billing_flow(): void
     [$p, $rt] = bill_fixture();
     rep_book($p, $rt, add_days(date('Y-m-d'), 10), add_days(date('Y-m-d'), 11));
     act_as(make_user(['is_super_admin' => 1]));
-    $st = generate_statement($p, date('Y-m'));
+    $st = generate_statement($p, bill_month());
     assert_status(200, http('GET', '/admin/billing'));
     http('POST', '/admin/billing/' . $st['id'], ['do' => 'adjust', 'amount' => '-100', 'reason' => 'Goodwill']);
     assert_eq('900.00', val('SELECT total_due FROM statements WHERE id = ?', [$st['id']]));
@@ -260,4 +265,14 @@ function test_daily_job_runs_and_generates_last_month(): void
     assert_eq(date('Y-m', strtotime(date('Y-m-01') . ' -1 month')), val('SELECT period_month FROM statements'));
     run_daily_jobs();
     assert_eq(1, (int)val('SELECT COUNT(*) FROM statements'));
+}
+
+function test_booking_is_billed_in_its_check_out_month(): void
+{
+    [$p, $rt] = bill_fixture();
+    $m = month_after(2);
+    $last = date('Y-m-t', strtotime("$m-01"));
+    rep_book($p, $rt, add_days($last, -1), add_days($last, 1));      // checks out on the 1st of the next month
+    assert_eq(0, count(statement_lines(generate_statement($p, $m))));
+    assert_eq(1, count(statement_lines(generate_statement($p, substr(add_days($last, 1), 0, 7)))));
 }

@@ -99,5 +99,11 @@ Theme for every screen, including the future guest booking pages:
 - Guest manage page `/manage/{token}` (voucher, online cancel until `guest_cancel_days` before check-in; refunds are manual).
 - Dashboard Bookings (`bookings.manage`; price override needs `bookings.override`), super admin `/admin/bookings`, `/admin/payment-conflicts`.
 
+## Reports and TDD billing (Session 5)
+- Reports: `lib/reports.php` (`report_data`, `booking_revenue_rows`); `stats_daily` cache rebuilt by `bin/daily.php` and on booking/block changes.
+- Billing: `lib/billing.php`. One statement per property per month, always in LKR. A booking is billed in its CHECK-OUT month
+  at its `commission_rate_snapshot` (set at confirmation). Cancellations after issue → credit on the next statement.
+  Generating again is safe (drafts recalculated, issued never change). Numbers `TDD-ST-YYMM-####`.
+
 ## Not built yet
 Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA sync.

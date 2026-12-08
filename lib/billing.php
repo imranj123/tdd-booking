@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // TDD billing: one monthly statement per property (monthly fee and/or commission). TDD never touches guest money;
 // statements are what the property owes TDD.
-// - A booking is billed in the month it was confirmed, at its frozen commission_rate_snapshot.
+// - A booking is billed in the month the guest checks out (after the stay), at its frozen commission_rate_snapshot.
 // - Base: total excl. service charge and VAT (plan default) or incl.; only the plan's sources (website + manual by default).
 // - A booking cancelled after its statement was issued gets a credit line on the next statement.
 // - Generating again never duplicates: drafts are recalculated, issued statements are never changed.
@@ -60,11 +60,11 @@ function generate_statement(array $p, string $month): ?array
             $src = plan_sources($plan) ?: ['none'];
             $in = implode(',', array_fill(0, count($src), '?'));
             $st_in = implode(',', array_fill(0, count(BILLABLE_STATUSES), '?'));
-            $list = rows("SELECT b.* FROM bookings b WHERE b.property_id = ? AND b.confirmed_at >= ? AND b.confirmed_at < ? AND b.status IN ($st_in) AND b.source IN ($in)
+            $list = rows("SELECT b.* FROM bookings b WHERE b.property_id = ? AND b.check_out >= ? AND b.check_out < ? AND b.status IN ($st_in) AND b.source IN ($in)
                 AND b.commission_rate_snapshot IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM statement_lines l JOIN statements s ON s.id = l.statement_id AND s.property_id = l.property_id
                     WHERE l.property_id = b.property_id AND l.booking_id = b.id AND l.kind = 'booking' AND s.status <> 'void' AND s.id <> ?)
-                ORDER BY b.confirmed_at, b.id", array_merge([$p['id'], $a, $z], BILLABLE_STATUSES, $src, [$st['id']]));
+                ORDER BY b.check_out, b.id", array_merge([$p['id'], substr($a, 0, 10), substr($z, 0, 10)], BILLABLE_STATUSES, $src, [$st['id']]));
             foreach ($list as $b) {
                 $base = commission_base_cents($b, $plan);
                 insert('statement_lines', ['property_id' => $p['id'], 'statement_id' => $st['id'], 'kind' => 'booking', 'booking_id' => $b['id'], 'reference' => $b['reference'],
