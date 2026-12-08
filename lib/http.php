@@ -133,7 +133,7 @@ function routes(): array
 function route_regex(string $pattern): string
 {
     // {file} = a stored media file name; every other {param} is a numeric id.
-    $re = str_replace(['.', '{file}', '{slug}', '{token}'], ['\.', '(?P<file>[a-z0-9-]+\.(?:webp|jpg|png))', '(?P<slug>[a-z0-9-]+)', '(?P<token>[a-f0-9]{48})'], $pattern);
+    $re = str_replace(['.', '{file}', '{slug}', '{token}'], ['\.', '(?P<file>[a-z0-9-]+\.(?:webp|jpg|png))', '(?P<slug>[a-z0-9-]+)', '(?P<token>[a-f0-9]{48,48})'], $pattern);
     return '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>\d+)', $re) . '$#';
 }
 
