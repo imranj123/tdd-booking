@@ -117,5 +117,17 @@ Theme for every screen, including the future guest booking pages:
 - Guest flow: rooms → `/extras` ("Enhance your stay", skipped when nothing to offer) → details → review (promo code box).
 - Dashboard: `/dashboard/promotions` (uses, discount, revenue), `/dashboard/addons`, `/dashboard/addons/schedule`.
 
+## Guest site: languages, currency, SEO, media (Session 7)
+- UI text: `t('English text', ['n' => 3])` / `tn()`; translations in `lang/source.tsv` → `php bin/lang_build.php` → `lang/{de,fr,ru,zh}.php`.
+  Missing strings show English. Language: ?lang= (cookie) → cookie → Accept-Language, limited to `properties.languages`.
+- Property content: `translations` table, `tr()` / `tr_row()` with English fallback; dashboard Settings → Translations
+  (Auto-translate uses OPENAI_API_KEY and never saves without the owner pressing Save).
+- `bookings.lang` = the guest's language: guest emails use it (`with_lang`), owner emails always English. Vouchers: de/fr, else English (PDF font).
+- Currency: display only (`lib/currency.php`, `exchange_rates`, refreshed by `bin/daily.php`). Guests are always charged in the property currency.
+- SEO (`lib/seo.php`): canonical prefers the custom domain, hreflang per language, OG/Twitter, JSON-LD (LodgingBusiness/Hotel, HotelRoom + Offer),
+  `/sitemap.xml` + `/robots.txt` per domain (platform: `/{slug}/sitemap.xml`), noindex on results/checkout/manage pages.
+  Room pages `/rooms/{slug}`. Analytics: per-property GA4 + Meta Pixel; purchase fires once per booking (`claim_purchase_event`).
+- Photos: 40 per room type, 80 in the gallery, categories, bulk upload with progress, lightbox; videos via `video_embed_url` (YouTube/Vimeo).
+
 ## Not built yet
 Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA sync.
