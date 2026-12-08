@@ -104,5 +104,6 @@ function queue_conflict_alerts(array $b, string $why): void
         WHERE u.is_super_admin = 1 OR pu.id IS NOT NULL", [$p['id']]), 'email');
     $html = email_html($p, 'Payment conflict', $why . ' The guest has paid but the booking could not be confirmed automatically. Please contact the guest.', $b,
         app_url('/dashboard/bookings/' . $b['id']), 'Open booking');
-    foreach (array_unique($to) as $email) queue_email($p, $b, $email, 'conflict_alert', 'Payment conflict — ' . $b['reference'], $html, ['from_name' => 'TDD Booking']);
+    if ($c = property_contact_email($p)) $to[] = $c;
+    foreach (array_unique(array_map('strtolower', $to)) as $email) queue_email($p, $b, $email, 'conflict_alert', 'Payment conflict — ' . $b['reference'], $html, ['from_name' => 'TDD Booking']);
 }
