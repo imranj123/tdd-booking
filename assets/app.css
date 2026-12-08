@@ -500,3 +500,4 @@ main.public { max-width: 1120px; padding-top: 18px; }
 .ages-row{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 14px}
 .br-discount td{color:#1d7a3e;font-weight:700}
 .link-btn{background:none;border:0;color:#b3261e;font-weight:700;cursor:pointer;padding:0 0 0 8px}.addon-lines{padding-left:18px}
+.br-addon small,.br-discount small{display:block;font-weight:500;color:#5b6b60;font-size:12px}

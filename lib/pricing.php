@@ -135,8 +135,8 @@ function price_breakdown_html(array $pb): string
         }
         $adultT = $r['extra_adults_total'] ?? from_cents(to_cents($r['extra_adult_rate']) * $r['extra_adults'] * $nights);
         $childT = $r['extra_children_total'] ?? from_cents(to_cents($r['extra_child_rate']) * $r['extra_children'] * $nights);
-        if ($r['extra_adults']) $o .= '<tr class="br-night"><th scope="row">Extra adult × ' . (int)$r['extra_adults'] . ' × ' . $nights . ' nights</th><td>' . $m($adultT) . '</td></tr>';
-        if ($r['extra_children']) $o .= '<tr class="br-night"><th scope="row">Extra child × ' . (int)$r['extra_children'] . ' × ' . $nights . ' nights</th><td>' . $m($childT) . '</td></tr>';
+        if ($r['extra_adults'] && (float)$adultT > 0) $o .= '<tr class="br-night"><th scope="row">Extra adult × ' . (int)$r['extra_adults'] . ' × ' . $nights . ' nights</th><td>' . $m($adultT) . '</td></tr>';
+        if ($r['extra_children'] && (float)$childT > 0) $o .= '<tr class="br-night"><th scope="row">Extra child × ' . (int)$r['extra_children'] . ' × ' . $nights . ' nights</th><td>' . $m($childT) . '</td></tr>';
         if (!empty($r['extra_beds'])) $o .= '<tr class="br-night"><th scope="row">Extra bed × ' . (int)$r['extra_beds'] . ' × ' . $nights . ' nights</th><td>' . $m($r['extra_beds_total']) . '</td></tr>';
     }
     foreach ($pb['discounts'] ?? [] as $d) $o .= '<tr class="br-discount"><th scope="row">' . h($d['name']) . ($d['code'] ? ' <small>code ' . h($d['code']) . '</small>' : '') . '</th><td>−' . $m($d['amount']) . '</td></tr>';

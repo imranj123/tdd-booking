@@ -105,5 +105,17 @@ Theme for every screen, including the future guest booking pages:
   at its `commission_rate_snapshot` (set at confirmation). Cancellations after issue → credit on the next statement.
   Generating again is safe (drafts recalculated, issued never change). Numbers `TDD-ST-YYMM-####`.
 
+## Promotions, guests and add-ons (Session 6)
+- Pricing order (`price_booking`): nightly rates → extra adults/children/beds → discount (room total only) → add-ons →
+  service charge on taxable amount → VAT → deposit. Seasons may override extra adult/child rates.
+- Promotions: `lib/promos.php`. Kinds: code, early_bird, last_minute, long_stay; types percent / fixed / free_nights (cheapest nights free).
+  No stacking: best single discount, unless `allow_deal_stacking` (then one code + the best automatic deal). Uses are
+  `promotion_uses` (held → used on confirm, released on cancel/expiry); limits count only `used`.
+- Ages: `validate_search` takes `ages[]`; ≤ infant_max_age = free infant, ≤ child_max_age = child, older = adult.
+- Add-ons: `lib/addons.php`, 5 pricing types, info fields, lead hours (not enforced for owner/manual bookings), taxable flag.
+  `booking_addons` rows are a price snapshot. Owners add/remove them on the booking page (`booking_addon_add/remove`, logged).
+- Guest flow: rooms → `/extras` ("Enhance your stay", skipped when nothing to offer) → details → review (promo code box).
+- Dashboard: `/dashboard/promotions` (uses, discount, revenue), `/dashboard/addons`, `/dashboard/addons/schedule`.
+
 ## Not built yet
 Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA sync.
