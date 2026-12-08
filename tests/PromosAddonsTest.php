@@ -271,8 +271,8 @@ function test_dashboard_promotion_and_addon_pages(): void
     assert_eq('SUMMER10', val('SELECT code FROM promotions WHERE property_id = ?', [$p['id']]));
     $res = http('POST', '/dashboard/addons/new', ['name' => 'Kayak', 'price' => '2500', 'pricing_type' => 'per_item', 'max_quantity' => '2', 'info_fields_text' => 'Preferred time, Size', 'lead_hours' => '0', 'taxable' => '1', 'is_active' => '1']);
     assert_status(302, $res);
-    assert_eq('["Preferred time","Size"]', val('SELECT info_fields FROM addons WHERE property_id = ? AND name = ?', [$p['id'], 'Kayak']));
-    assert_contains('Kayak', http('GET', '/dashboard/addons')[2]);
+    assert_eq(['Preferred time', 'Size'], json_decode((string)val('SELECT info_fields FROM addons WHERE property_id = ? AND name = ?', [$p['id'], 'Kayak']), true));
+    assert_contains('Kayak', http('GET', '/dashboard/addons')['body']);
 }
 
 function test_tenant_isolation_for_promotions_and_addons(): void
@@ -285,8 +285,8 @@ function test_tenant_isolation_for_promotions_and_addons(): void
     assert_status(404, http('GET', '/dashboard/promotions/' . $promo));
     assert_status(404, http('GET', '/dashboard/addons/' . $addon));
     assert_status(404, http('POST', '/dashboard/promotions/' . $promo, ['do' => 'delete']));
-    assert_not_contains('SECRET', http('GET', '/dashboard/promotions')[2]);
-    assert_not_contains('Private chef', http('GET', '/dashboard/addons')[2]);
+    assert_not_contains('SECRET', http('GET', '/dashboard/promotions')['body']);
+    assert_not_contains('Private chef', http('GET', '/dashboard/addons')['body']);
     // B's guests can't use A's code or add-on.
     $rtB = row('SELECT * FROM room_types WHERE id = ?', [make_room_type($b, 'B room')]);
     assert_contains('recognise', (string)pa_price($b, $rtB, '2030-03-01', '2030-03-03', ['promo_code' => 'SECRET'])['promo_error']);
