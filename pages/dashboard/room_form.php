@@ -10,7 +10,7 @@ $rt = $id ? scoped_find('room_types', $id) : null;
 if ($id && !$rt) abort(404);
 $self = $rt ? '/dashboard/rooms/' . $rt['id'] : '/dashboard/rooms/new';
 
-$values = $rt ?? ['max_adults' => 2, 'max_children' => 0, 'max_occupancy' => 2];
+$values = $rt ?? ['max_adults' => 2, 'max_children' => 0, 'max_occupancy' => 2, 'base_occupancy' => 2];
 $errors = [];
 $unitError = null;
 $pendingUnit = null; // unit status change waiting for confirmation
@@ -130,6 +130,9 @@ if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighte
   <?= fields($defs, ['description'], $values, $errors) ?>
   <div class="grid-3">
     <?= fields($defs, ['max_adults', 'max_children', 'max_occupancy'], $values, $errors) ?>
+  </div>
+  <div class="grid-2">
+    <?= fields($defs, ['base_occupancy', 'includes_all_rooms'], $values, $errors) ?>
   </div>
   <div class="grid-2">
     <?= fields($defs, ['bed_config', 'size_sqm'], $values, $errors) ?>

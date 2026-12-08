@@ -69,11 +69,11 @@ const PAYMENT_GATEWAYS = [
 
 function gateway_secret_context(int $propertyId, string $provider): string { return "gateway:$provider:$propertyId"; }
 
-// All gateway rows of the current property, keyed by provider.
-function property_gateways(): array
+// All gateway rows of a property (default: the dashboard's property), keyed by provider.
+function property_gateways(?int $propertyId = null): array
 {
     $out = [];
-    foreach (scoped_rows('property_payment_gateways', '1 = 1', [], 'sort_order') as $r) $out[$r['provider']] = $r;
+    foreach (rows('SELECT * FROM property_payment_gateways WHERE property_id = ? ORDER BY sort_order', [$propertyId ?? tenant_id()]) as $r) $out[$r['provider']] = $r;
     return $out;
 }
 

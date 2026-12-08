@@ -17,6 +17,8 @@ function room_type_defs(): array
         'max_adults' => ['label' => 'Max adults', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 50, 'default' => 2],
         'max_children' => ['label' => 'Max children', 'type' => 'int', 'required' => true, 'min' => 0, 'max' => 50, 'default' => 0],
         'max_occupancy' => ['label' => 'Max guests in total', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 50, 'default' => 2],
+        'base_occupancy' => ['label' => 'Guests included in the rate', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 50, 'default' => 2, 'help' => 'Extra adult/child charges apply above this.'],
+        'includes_all_rooms' => ['label' => 'Whole property — booking this blocks every other room, and any other booking blocks this', 'type' => 'checkbox'],
         'bed_config' => ['label' => 'Beds', 'maxlen' => 150, 'placeholder' => '1 king bed'],
         'size_sqm' => ['label' => 'Size (m²)', 'type' => 'decimal', 'min' => 1, 'max' => 99999],
         'base_rate' => ['label' => 'Base rate per night', 'type' => 'decimal', 'required' => true, 'min' => 0.01, 'max' => 99999999, 'help' => 'Used on nights no season covers.'],
@@ -39,6 +41,9 @@ function validate_room_type(int $propertyId, array $in, ?int $id = null): array
     if (isset($errors['slug']) && str_contains($errors['slug'], 'reserved')) unset($errors['slug']); // reserved words are only for property slugs
     if (!isset($errors['max_occupancy'], $errors['max_adults']) && is_int($data['max_occupancy']) && is_int($data['max_adults']) && $data['max_occupancy'] < $data['max_adults']) {
         $errors['max_occupancy'] = 'Max guests must be at least the max adults.';
+    }
+    if (!isset($errors['base_occupancy']) && is_int($data['base_occupancy']) && is_int($data['max_occupancy']) && $data['base_occupancy'] > $data['max_occupancy']) {
+        $errors['base_occupancy'] = 'Keep this at or below the max guests.';
     }
     if (!isset($errors['slug']) && $data['slug'] && val('SELECT id FROM room_types WHERE property_id = ? AND slug = ? AND id <> ?', [$propertyId, $data['slug'], $id ?? 0])) {
         $errors['slug'] = 'Another room type already uses this slug.';

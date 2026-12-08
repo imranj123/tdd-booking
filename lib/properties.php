@@ -5,7 +5,7 @@ const DEPOSIT_TYPES = ['none' => 'No deposit (pay at property)', 'percent' => 'P
 const BILLING_TYPES = ['monthly' => 'Monthly fee', 'commission' => 'Commission per booking', 'hybrid' => 'Monthly fee + commission'];
 
 const PROPERTY_GROUPS = [
-    'basics' => ['name', 'slug', 'type', 'status', 'plan_id'],
+    'basics' => ['name', 'slug', 'code', 'type', 'status', 'plan_id'],
     'contact' => ['email', 'phone', 'whatsapp', 'address', 'city', 'district', 'country', 'latitude', 'longitude', 'description'],
     'stay' => ['check_in_time', 'check_out_time', 'currency', 'timezone'],
     'policies' => ['vat_percent', 'service_charge_percent', 'deposit_type', 'deposit_percent', 'cancellation_policy', 'terms'],
@@ -19,6 +19,7 @@ function property_defs(): array
     return [
         'name' => ['label' => 'Property name', 'required' => true, 'maxlen' => 150],
         'slug' => ['label' => 'Slug', 'type' => 'slug', 'required' => true, 'maxlen' => 60, 'help' => 'Booking page: ' . app_url('/') . '<slug>'],
+        'code' => ['label' => 'Booking code', 'maxlen' => 4, 'placeholder' => 'SHV', 'help' => '3–4 letters at the start of booking references, e.g. SHV-2612-K7QM.'],
         'type' => ['label' => 'Type', 'type' => 'select', 'options' => PROPERTY_TYPES, 'required' => true],
         'status' => ['label' => 'Status', 'type' => 'select', 'options' => PROPERTY_STATUSES, 'required' => true, 'help' => 'Only active properties have a public booking page.'],
         'plan_id' => ['label' => 'Plan', 'type' => 'select', 'options' => $plans],
@@ -53,6 +54,11 @@ function validate_property(array $names, array $in, ?int $id = null): array
     [$data, $errors] = validate_fields(property_defs(), $names, $in);
     if (array_key_exists('slug', $data) && !isset($errors['slug']) && $data['slug']) {
         if (val('SELECT id FROM properties WHERE slug = ? AND id <> ?', [$data['slug'], $id ?? 0])) $errors['slug'] = 'Another property already uses this slug.';
+    }
+    if (array_key_exists('code', $data) && !isset($errors['code'])) {
+        $data['code'] = $data['code'] ? strtoupper($data['code']) : null;
+        if ($data['code'] !== null && !preg_match('/^[A-Z]{3,4}$/', $data['code'])) $errors['code'] = 'Use 3 or 4 letters, like SHV.';
+        elseif ($data['code'] !== null && val('SELECT id FROM properties WHERE code = ? AND id <> ?', [$data['code'], $id ?? 0])) $errors['code'] = 'Another property already uses this code.';
     }
     if (array_key_exists('plan_id', $data)) $data['plan_id'] = $data['plan_id'] ? (int)$data['plan_id'] : null;
     if (array_key_exists('deposit_type', $data)) {

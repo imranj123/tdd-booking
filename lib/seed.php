@@ -73,7 +73,7 @@ function seed_demo_property(string $ownerEmail = 'demo@thedifferencedigital.com'
     $pdo->beginTransaction();
     try {
         $pid = insert('properties', [
-            'name' => 'Serendib Hills Villa', 'slug' => 'serendib-hills', 'type' => 'villa', 'status' => 'active',
+            'name' => 'Serendib Hills Villa', 'slug' => 'serendib-hills', 'code' => 'SHV', 'type' => 'villa', 'status' => 'active',
             'email' => 'stay@serendibhills.example', 'phone' => '+94 77 123 4567', 'whatsapp' => '+94 77 123 4567',
             'address' => 'Passara Road', 'city' => 'Ella', 'district' => 'Badulla', 'country' => 'Sri Lanka',
             'latitude' => '6.8667000', 'longitude' => '81.0466000',
@@ -109,7 +109,7 @@ function seed_demo_property(string $ownerEmail = 'demo@thedifferencedigital.com'
             $rt = insert('room_types', [
                 'property_id' => $pid, 'name' => $name, 'slug' => $slug, 'description' => null,
                 'max_adults' => $adults, 'max_children' => $kids, 'max_occupancy' => $occ, 'bed_config' => $beds,
-                'size_sqm' => $size, 'base_rate' => $rate, 'sort_order' => $i, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
+                'size_sqm' => $size, 'base_rate' => $rate, 'base_occupancy' => $slug === 'entire-villa' ? 6 : 2, 'includes_all_rooms' => $slug === 'entire-villa' ? 1 : 0, 'sort_order' => $i, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now(),
             ]);
             foreach ($units as $u) insert('units', ['property_id' => $pid, 'room_type_id' => $rt, 'name' => $u, 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
             foreach ($ams as $a) if (isset($amen[$a])) insert('room_type_amenities', ['property_id' => $pid, 'room_type_id' => $rt, 'amenity_id' => $amen[$a]]);
