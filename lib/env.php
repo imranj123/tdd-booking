@@ -26,6 +26,7 @@ function load_env(string $file): void
 
 function env(string $k, ?string $default = null): ?string
 {
-    $v = $_ENV[$k] ?? getenv($k);
+    $v = getenv($k);
+    if ($v === false) $v = $_ENV[$k] ?? false;
     return ($v === false || $v === null || $v === '') ? $default : (string)$v;
 }

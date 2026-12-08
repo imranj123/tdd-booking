@@ -1,0 +1,99 @@
+name: Test and deploy
+
+# Every push runs the tests against MySQL.
+# staging branch → booking-staging.thedifferencedigital.com   (STAGING_* secrets)
+# main branch    → booking.thedifferencedigital.com           (LIVE_* secrets)
+# A deploy only happens if the tests pass and that branch's FTP secrets exist.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: tddbooking_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=3s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, openssl
+          coverage: none
+      - name: Syntax check
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 -P4 php -l > /dev/null
+      - name: Tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: tddbooking_test
+          DB_USER: root
+          DB_PASS: root
+        run: php bin/test.php
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    env:
+      TARGET: ${{ github.ref == 'refs/heads/main' && 'live' || 'staging' }}
+      SITE_URL: ${{ github.ref == 'refs/heads/main' && 'https://booking.thedifferencedigital.com' || 'https://booking-staging.thedifferencedigital.com' }}
+      FTP_SERVER: ${{ github.ref == 'refs/heads/main' && secrets.LIVE_FTP_SERVER || secrets.STAGING_FTP_SERVER }}
+      FTP_USERNAME: ${{ github.ref == 'refs/heads/main' && secrets.LIVE_FTP_USERNAME || secrets.STAGING_FTP_USERNAME }}
+      FTP_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.LIVE_FTP_PASSWORD || secrets.STAGING_FTP_PASSWORD }}
+      SYSTEM_KEY: ${{ github.ref == 'refs/heads/main' && secrets.LIVE_SYSTEM_KEY || secrets.STAGING_SYSTEM_KEY }}
+    steps:
+      - name: Skip if FTP secrets are missing
+        if: env.FTP_SERVER == ''
+        run: echo "::notice::No FTP secrets for $TARGET yet, so nothing was deployed."
+      - uses: actions/checkout@v4
+        if: env.FTP_SERVER != ''
+      - name: Safety check — FTP folder must be the booking subdomain
+        if: env.FTP_SERVER != ''
+        run: |
+          LIST=$(curl -sS --ssl-reqd --max-time 60 -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/" --list-only | tr -d '\r' || true)
+          echo "FTP folder contains: $(echo "$LIST" | tr '\n' ' ')"
+          if echo "$LIST" | grep -qxE 'wp-config\.php|wp-content|wp-admin|public_html|mail|etc|\.cpanel|ssl'; then
+            echo "::error::This FTP account opens your account root or a WordPress site, not the booking subdomain folder. Change the FTP account's directory in cPanel. Nothing was uploaded."
+            exit 1
+          fi
+      - name: Upload changed files (FTPS)
+        if: env.FTP_SERVER != ''
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ env.FTP_SERVER }}
+          username: ${{ env.FTP_USERNAME }}
+          password: ${{ env.FTP_PASSWORD }}
+          protocol: ftps
+          server-dir: ./
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            .env
+            .env.*
+            storage/**
+            tests/**
+            CLAUDE.md
+            README.md
+      - name: Run database migrations
+        if: env.FTP_SERVER != '' && env.SYSTEM_KEY != ''
+        run: |
+          curl -fsS --retry 3 --retry-delay 5 -X POST -H "X-System-Key: $SYSTEM_KEY" "$SITE_URL/_system/migrate"
+      - name: Migrations skipped
+        if: env.FTP_SERVER != '' && env.SYSTEM_KEY == ''
+        run: echo "::warning::${TARGET^^}_SYSTEM_KEY secret is not set, so migrations did not run. Run them from the server or add the secret."
