@@ -44,8 +44,10 @@ function booking_revenue_rows(array $b, array $p, ?array $rooms = null, ?array $
             $out[] = [(int)$r['room_type_id'], $d, $c, $whole ? $regular : 1];
         }
     }
-    if ($b['override_reason'] && isset($pb['engine_total']) && to_cents($pb['engine_total']) > 0) {
-        $f = to_cents($b['total']) / to_cents($pb['engine_total']);
+    $f = 1.0;
+    if (isset($pb['rooms_total']) && to_cents($pb['rooms_total']) > 0 && to_cents($pb['discount'] ?? '0') > 0) $f = (to_cents($pb['rooms_total']) - to_cents($pb['discount'])) / to_cents($pb['rooms_total']);
+    if ($b['override_reason'] && isset($pb['engine_total']) && to_cents($pb['engine_total']) > 0) $f *= to_cents($b['total']) / to_cents($pb['engine_total']);
+    if ($f != 1.0) {
         foreach ($out as &$row) $row[2] = $row[2] * $f;
         unset($row);
     }

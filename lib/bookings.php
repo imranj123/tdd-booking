@@ -89,6 +89,7 @@ function confirm_booking(array $b, array $o = []): bool
         throw $e;
     }
     $b = reload_booking($b);
+    promo_uses_set($b, 'used');
     stats_refresh_booking($b);
     log_activity('booking.confirmed', ['property_id' => (int)$b['property_id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'],
         'meta' => ['reference' => $b['reference'], 'via' => $o['provider'] ?? $o['method'] ?? 'manual', 'amount' => $amount]]);
@@ -140,6 +141,7 @@ function release_booking(array $b, string $status, ?string $by = null, ?string $
     if ($status === 'cancelled') $data += ['cancelled_at' => now(), 'cancelled_by' => $by, 'cancel_reason' => $reason ? mb_substr($reason, 0, 255) : null];
     update_where('bookings', $data, 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
     $b = reload_booking($b);
+    if (in_array($status, ['cancelled', 'expired'], true)) promo_uses_set($b, 'released');
     stats_refresh_booking($b);
     return $b;
 }
@@ -243,9 +245,9 @@ function guest_url(array $p, string $path = ''): string
  * Manual booking from the dashboard (walk-in, phone, WhatsApp). Uses the same availability and pricing engines.
  * $override = ['total' => '...', 'reason' => '...'] or null. Returns the confirmed booking.
  */
-function create_manual_booking(array $property, array $search, array $selection, array $guest, ?array $override = null): array
+function create_manual_booking(array $property, array $search, array $selection, array $guest, ?array $override = null, array $opts = []): array
 {
-    $b = create_hold($property, $search, $selection, $guest, 'manual');
+    $b = create_hold($property, $search, $selection, $guest, 'manual', $opts + ['enforce_lead' => false]);
     if ($override) {
         $pb = json_decode((string)$b['price_breakdown'], true);
         $pb['engine_total'] = $pb['total'];
@@ -267,4 +269,36 @@ function plan_commission_rate(int $propertyId): ?string
 {
     $r = val('SELECT pl.commission_percent FROM properties p JOIN plans pl ON pl.id = p.plan_id WHERE p.id = ?', [$propertyId]);
     return $r === false || $r === null ? null : (string)$r;
+}
+
+/**
+ * Guest enters (or removes, with '') a promo code on the Review step of a live hold. Re-prices with the same rooms, guests,
+ * extra beds and add-ons. Returns [booking, error or null, note or null].
+ */
+function apply_promo_code(array $b, string $code): array
+{
+    $p = booking_property($b);
+    $pid = (int)$p['id'];
+    $rooms = [];
+    foreach (rows('SELECT br.*, rt.id AS rt_id FROM booking_rooms br JOIN room_types rt ON rt.id = br.room_type_id AND rt.property_id = br.property_id WHERE br.property_id = ? AND br.booking_id = ? ORDER BY br.id', [$pid, $b['id']]) as $r) {
+        $rooms[] = ['room_type' => row('SELECT * FROM room_types WHERE id = ? AND property_id = ?', [$r['room_type_id'], $pid]), 'adults' => (int)$r['adults'], 'children' => (int)$r['children'],
+            'infants' => (int)$r['infants'], 'extra_beds' => (int)$r['extra_beds']];
+    }
+    $sel = [];
+    foreach (booking_addon_rows($b) as $a) if ($a['addon_id']) $sel[(int)$a['addon_id']] = ['qty' => $a['pricing_type'] === 'per_item' ? (int)$a['quantity'] : 1, 'info' => json_decode((string)$a['info'], true) ?: []];
+    $guests = array_sum(array_map(fn($x) => $x['adults'] + $x['children'], $rooms));
+    $price = price_booking($p, $b['check_in'], $b['check_out'], $rooms, ['addons' => $sel, 'promo_code' => $code, 'email' => $b['guest_email'], 'guests' => $guests, 'enforce_lead' => false]);
+    if (trim($code) !== '' && $price['promo_error']) return [$b, $price['promo_error'], null];
+    $promoCode = null;
+    foreach ($price['discounts'] as $d) if ($d['code']) $promoCode = $d['code'];
+    update_where('bookings', ['subtotal' => $price['subtotal'], 'discount' => $price['discount'], 'addons_total' => $price['addons_total'], 'service_charge' => $price['service_charge'],
+        'vat' => $price['vat'], 'taxes' => from_cents(to_cents($price['service_charge']) + to_cents($price['vat'])), 'total' => $price['total'],
+        'deposit_due' => $price['deposit_due'], 'balance_due' => $price['balance_due'], 'promo_code' => $promoCode, 'promotion_id' => $price['discounts'][0]['id'] ?? null,
+        'price_breakdown' => e_json($price), 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
+    q('DELETE FROM promotion_uses WHERE property_id = ? AND booking_id = ?', [$pid, $b['id']]);
+    foreach ($price['discounts'] as $d) insert('promotion_uses', ['property_id' => $pid, 'promotion_id' => $d['id'], 'booking_id' => $b['id'], 'email' => mb_strtolower($b['guest_email']),
+        'discount' => $d['amount'], 'status' => 'held', 'created_at' => now()]);
+    log_activity('booking.promo_applied', ['property_id' => $pid, 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'],
+        'meta' => ['reference' => $b['reference'], 'code' => $promoCode, 'discount' => $price['discount'], 'total' => $price['total']]]);
+    return [reload_booking($b), null, $price['promo_note']];
 }

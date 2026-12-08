@@ -3,9 +3,12 @@ declare(strict_types=1);
 
 // Pricing engine: the single source of truth for what a stay costs. Always recalculated on the server.
 // All maths is in integer cents (no floats). Percentages are applied to line totals and rounded half-up to the cent:
-//   subtotal       = sum of rooms (nightly rates + extra adult/child charges)
-//   service_charge = subtotal × service_charge_percent
-//   vat            = (subtotal + service_charge) × vat_percent
+//   rooms_total    = sum of rooms (nightly rates + extra adult/child/bed charges; seasons may override extra rates)
+//   discount       = best promo code / automatic deal (lib/promos.php), on the room total only
+//   add-ons        = lib/addons.php; taxable ones join the tax base
+//   subtotal       = rooms_total − discount + add-ons
+//   service_charge = (rooms_total − discount + taxable add-ons) × service_charge_percent
+//   vat            = (that base + service_charge) × vat_percent
 //   total          = subtotal + service_charge + vat
 //   deposit_due    = none → 0 | percent → total × deposit_percent | full → total
 //   balance_due    = total − deposit_due
@@ -36,45 +39,65 @@ function percent_of(int $cents, $percent): int
 }
 
 // Price of one room of a type for the stay, with its guests.
-function price_room(array $property, array $roomType, string $in, string $out, int $adults, int $children): array
+function price_room(array $property, array $roomType, string $in, string $out, int $adults, int $children, int $extraBeds = 0, int $infants = 0): array
 {
     $plan = rate_plan($property, $roomType, $in, $out);
+    $seasons = [];
+    foreach (seasons_between((int)$property['id'], (int)$roomType['id'], $in, $out) as $s) $seasons[(int)$s['id']] = $s;
     $base = max(0, (int)($roomType['base_occupancy'] ?? 2));
     $extraAdults = max(0, $adults - $base);
     $extraChildren = max(0, $children - max(0, $base - $adults));
-    $adultRate = to_cents($roomType['extra_adult_rate']);
-    $childRate = to_cents($roomType['extra_child_rate']);
+    $bedRate = to_cents($roomType['extra_bed_rate'] ?? '0');
     $nights = [];
-    $ratesTotal = 0;
+    $ratesTotal = $adultTotal = $childTotal = 0;
     foreach ($plan as $d => $n) {
+        $s = $n['season_id'] ? ($seasons[$n['season_id']] ?? null) : null;
+        // A season can override the extra adult / child rate; otherwise the room type's rate applies.
+        $ar = to_cents($s && $s['extra_adult_rate'] !== null ? $s['extra_adult_rate'] : ($roomType['extra_adult_rate'] ?? '0'));
+        $cr = to_cents($s && $s['extra_child_rate'] !== null ? $s['extra_child_rate'] : ($roomType['extra_child_rate'] ?? '0'));
         $nights[$d] = ['rate' => $n['rate'], 'season' => $n['season'], 'weekend' => $n['weekend']];
         $ratesTotal += to_cents($n['rate']);
+        $adultTotal += $extraAdults * $ar;
+        $childTotal += $extraChildren * $cr;
     }
-    $extras = count($plan) * ($extraAdults * $adultRate + $extraChildren * $childRate);
+    $bedsTotal = count($plan) * $extraBeds * $bedRate;
+    $extras = $adultTotal + $childTotal + $bedsTotal;
     return [
-        'room_type_id' => (int)$roomType['id'], 'name' => $roomType['name'], 'adults' => $adults, 'children' => $children,
+        'room_type_id' => (int)$roomType['id'], 'name' => $roomType['name'], 'adults' => $adults, 'children' => $children, 'infants' => $infants,
         'nights' => $nights, 'rates_total' => from_cents($ratesTotal),
         'extra_adults' => $extraAdults, 'extra_children' => $extraChildren,
-        'extra_adult_rate' => from_cents($adultRate), 'extra_child_rate' => from_cents($childRate),
+        'extra_adult_rate' => from_cents(to_cents($roomType['extra_adult_rate'] ?? '0')), 'extra_child_rate' => from_cents(to_cents($roomType['extra_child_rate'] ?? '0')),
+        'extra_adults_total' => from_cents($adultTotal), 'extra_children_total' => from_cents($childTotal),
+        'extra_beds' => $extraBeds, 'extra_bed_rate' => from_cents($bedRate), 'extra_beds_total' => from_cents($bedsTotal),
         'extras_total' => from_cents($extras), 'line_total' => from_cents($ratesTotal + $extras),
     ];
 }
 
 /**
- * Prices a whole booking. $rooms = list of ['room_type' => row, 'adults' => n, 'children' => n].
+ * Prices a whole booking. $rooms = list of ['room_type' => row, 'adults' => n, 'children' => n, 'extra_beds' => n, 'infants' => n].
+ * Order: nightly rates → extra guests/beds → promo/deal discount → add-ons → service charge → VAT → deposit.
+ * $opts: promo_code, email, today, addons (selection), enforce_lead (bool), guests.
  * Returns the full breakdown (stored as bookings.price_breakdown).
  */
-function price_booking(array $property, string $in, string $out, array $rooms): array
+function price_booking(array $property, string $in, string $out, array $rooms, array $opts = []): array
 {
     $lines = [];
-    $sub = 0;
+    $roomsTotal = 0;
     foreach ($rooms as $r) {
-        $line = price_room($property, $r['room_type'], $in, $out, (int)$r['adults'], (int)$r['children']);
+        $line = price_room($property, $r['room_type'], $in, $out, (int)$r['adults'], (int)$r['children'], (int)($r['extra_beds'] ?? 0), (int)($r['infants'] ?? 0));
         $lines[] = $line;
-        $sub += to_cents($line['line_total']);
+        $roomsTotal += to_cents($line['line_total']);
     }
-    $service = percent_of($sub, $property['service_charge_percent'] ?? '0');
-    $vat = percent_of($sub + $service, $property['vat_percent'] ?? '0');
+    $nights = count(date_range($in, $out));
+    $promo = promo_evaluate($property, ['check_in' => $in, 'check_out' => $out, 'nights' => $nights, 'lines' => $lines, 'rooms_total' => $roomsTotal,
+        'email' => $opts['email'] ?? '', 'today' => $opts['today'] ?? property_today($property)], $opts['promo_code'] ?? null);
+    $roomNet = $roomsTotal - $promo['discount'];
+    $guests = $opts['guests'] ?? array_sum(array_map(fn($r) => (int)$r['adults'] + (int)$r['children'], $rooms));
+    $ad = addons_price($property, $in, $out, (int)$guests, array_map(fn($r) => (int)$r['room_type']['id'], $rooms), $opts['addons'] ?? [], $opts['enforce_lead'] ?? true);
+    $taxable = $roomNet + $ad['taxable'];
+    $sub = $roomNet + $ad['total'];
+    $service = percent_of($taxable, $property['service_charge_percent'] ?? '0');
+    $vat = percent_of($taxable + $service, $property['vat_percent'] ?? '0');
     $total = $sub + $service + $vat;
     $deposit = match ($property['deposit_type'] ?? 'full') {
         'none' => 0,
@@ -83,8 +106,10 @@ function price_booking(array $property, string $in, string $out, array $rooms): 
     };
     return [
         'currency' => $property['currency'] ?: 'LKR',
-        'check_in' => $in, 'check_out' => $out, 'nights' => count(date_range($in, $out)),
-        'rooms' => $lines,
+        'check_in' => $in, 'check_out' => $out, 'nights' => $nights,
+        'rooms' => $lines, 'rooms_total' => from_cents($roomsTotal),
+        'discount' => from_cents($promo['discount']), 'discounts' => $promo['items'], 'promo_error' => $promo['error'], 'promo_note' => $promo['note'],
+        'addons' => $ad['lines'], 'addons_total' => from_cents($ad['total']), 'addon_errors' => $ad['errors'], 'guests' => (int)$guests,
         'subtotal' => from_cents($sub),
         'service_charge_percent' => (string)($property['service_charge_percent'] ?? '0.00'), 'service_charge' => from_cents($service),
         'vat_percent' => (string)($property['vat_percent'] ?? '0.00'), 'vat' => from_cents($vat),
@@ -94,7 +119,7 @@ function price_booking(array $property, string $in, string $out, array $rooms): 
     ];
 }
 
-// Price breakdown table (guest pages, later emails and the dashboard).
+// Price breakdown table (guest pages, emails and the dashboard). Every line of the engine is shown.
 function price_breakdown_html(array $pb): string
 {
     $cur = $pb['currency'];
@@ -103,12 +128,20 @@ function price_breakdown_html(array $pb): string
     foreach ($pb['rooms'] as $r) {
         $nights = count($r['nights']);
         $o .= '<tr class="br-room"><th scope="row">' . h($r['name']) . '<small>' . (int)$r['adults'] . ' adult' . ($r['adults'] == 1 ? '' : 's')
-            . ($r['children'] ? ', ' . (int)$r['children'] . ' child' . ($r['children'] == 1 ? '' : 'ren') : '') . ' · ' . $nights . ' night' . ($nights === 1 ? '' : 's') . '</small></th><td>' . $m($r['line_total']) . '</td></tr>';
+            . ($r['children'] ? ', ' . (int)$r['children'] . ' child' . ($r['children'] == 1 ? '' : 'ren') : '')
+            . (!empty($r['infants']) ? ', ' . (int)$r['infants'] . ' infant' . ($r['infants'] == 1 ? '' : 's') . ' (free)' : '') . ' · ' . $nights . ' night' . ($nights === 1 ? '' : 's') . '</small></th><td>' . $m($r['line_total']) . '</td></tr>';
         foreach ($r['nights'] as $d => $n) {
             $o .= '<tr class="br-night"><th scope="row">' . h(date('D j M', strtotime($d))) . ($n['season'] ? ' · ' . h($n['season']) : '') . ($n['weekend'] ? ' · weekend' : '') . '</th><td>' . $m($n['rate']) . '</td></tr>';
         }
-        if ($r['extra_adults']) $o .= '<tr class="br-night"><th scope="row">Extra adult × ' . (int)$r['extra_adults'] . ' × ' . $nights . ' nights</th><td>' . $m(from_cents(to_cents($r['extra_adult_rate']) * $r['extra_adults'] * $nights)) . '</td></tr>';
-        if ($r['extra_children']) $o .= '<tr class="br-night"><th scope="row">Extra child × ' . (int)$r['extra_children'] . ' × ' . $nights . ' nights</th><td>' . $m(from_cents(to_cents($r['extra_child_rate']) * $r['extra_children'] * $nights)) . '</td></tr>';
+        $adultT = $r['extra_adults_total'] ?? from_cents(to_cents($r['extra_adult_rate']) * $r['extra_adults'] * $nights);
+        $childT = $r['extra_children_total'] ?? from_cents(to_cents($r['extra_child_rate']) * $r['extra_children'] * $nights);
+        if ($r['extra_adults']) $o .= '<tr class="br-night"><th scope="row">Extra adult × ' . (int)$r['extra_adults'] . ' × ' . $nights . ' nights</th><td>' . $m($adultT) . '</td></tr>';
+        if ($r['extra_children']) $o .= '<tr class="br-night"><th scope="row">Extra child × ' . (int)$r['extra_children'] . ' × ' . $nights . ' nights</th><td>' . $m($childT) . '</td></tr>';
+        if (!empty($r['extra_beds'])) $o .= '<tr class="br-night"><th scope="row">Extra bed × ' . (int)$r['extra_beds'] . ' × ' . $nights . ' nights</th><td>' . $m($r['extra_beds_total']) . '</td></tr>';
+    }
+    foreach ($pb['discounts'] ?? [] as $d) $o .= '<tr class="br-discount"><th scope="row">' . h($d['name']) . ($d['code'] ? ' <small>code ' . h($d['code']) . '</small>' : '') . '</th><td>−' . $m($d['amount']) . '</td></tr>';
+    foreach ($pb['addons'] ?? [] as $a) {
+        $o .= '<tr class="br-addon"><th scope="row">' . h($a['name']) . '<small>' . h(addon_unit_text($a, (int)$pb['nights'], (int)($pb['guests'] ?? 0))) . (empty($a['taxable']) ? ' · no tax' : '') . '</small></th><td>' . $m($a['total']) . '</td></tr>';
     }
     $o .= '<tr class="br-sub"><th scope="row">Subtotal</th><td>' . $m($pb['subtotal']) . '</td></tr>';
     if (to_cents($pb['service_charge'])) $o .= '<tr><th scope="row">Service charge ' . h(pct($pb['service_charge_percent'])) . '</th><td>' . $m($pb['service_charge']) . '</td></tr>';

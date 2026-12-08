@@ -26,6 +26,8 @@ require __DIR__ . '/photos.php';
 require __DIR__ . '/countries.php';
 require __DIR__ . '/availability.php';
 require __DIR__ . '/pricing.php';
+require __DIR__ . '/promos.php';
+require __DIR__ . '/addons.php';
 require __DIR__ . '/holds.php';
 require __DIR__ . '/pdf.php';
 require __DIR__ . '/gateways.php';

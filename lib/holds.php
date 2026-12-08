@@ -47,7 +47,8 @@ function is_valid_reference(string $ref): bool
  * $selection = [room_type_id => qty]; $guest = name, email, phone, country, special_requests.
  * Returns the booking row. Throws HoldConflict (with a guest-facing message) when it can't be held.
  */
-function create_hold(array $property, array $search, array $selection, array $guest, string $source = 'website'): array
+// $opts: addons (selection), beds ([room_type_id => extra beds]), promo_code, enforce_lead (default true).
+function create_hold(array $property, array $search, array $selection, array $guest, string $source = 'website', array $opts = []): array
 {
     $pid = (int)$property['id'];
     $selection = array_filter(array_map('intval', $selection), fn($q) => $q > 0);
@@ -79,7 +80,32 @@ function create_hold(array $property, array $search, array $selection, array $gu
 
         $rooms = [];
         foreach ($alloc as $rtId => $list) foreach ($list as $i => [$a, $c]) $rooms[] = ['room_type' => $types[$rtId], 'adults' => $a, 'children' => $c, 'unit' => $picked[$rtId][$i]];
-        $price = price_booking($property, $search['check_in'], $search['check_out'], $rooms);
+        // Infants: free. If they take a place they were allocated as children; move them out of the paid child count.
+        foreach ($rooms as &$rm) { $rm['infants'] = 0; $rm['extra_beds'] = 0; }
+        unset($rm);
+        $inf = (int)($search['infants'] ?? 0);
+        if ($inf && ($left = (int)($search['infants_in_children'] ?? 0))) {
+            foreach ($rooms as &$rm) { $t = min($left, $rm['children']); $rm['children'] -= $t; $rm['infants'] = $t; $left -= $t; }
+            unset($rm);
+        } elseif ($inf) $rooms[0]['infants'] = $inf;
+        // Extra beds, spread over the rooms of each type.
+        foreach (($opts['beds'] ?? []) as $rtId => $n) {
+            $n = (int)$n;
+            if ($n <= 0 || !isset($selection[(int)$rtId])) continue;
+            $max = (int)$types[(int)$rtId]['extra_bed_max'] * $selection[(int)$rtId];
+            if ($n > $max) throw new HoldConflict($max ? 'Only ' . $max . ' extra bed' . ($max === 1 ? '' : 's') . ' fit in ' . $types[(int)$rtId]['name'] . '.' : $types[(int)$rtId]['name'] . ' has no extra beds.');
+            while ($n > 0) foreach ($rooms as &$rm) {
+                if ($n > 0 && (int)$rm['room_type']['id'] === (int)$rtId && $rm['extra_beds'] < (int)$types[(int)$rtId]['extra_bed_max']) { $rm['extra_beds']++; $n--; }
+            }
+            unset($rm);
+        }
+        $guestsPaid = array_sum(array_map(fn($x) => $x['adults'] + $x['children'], $rooms));
+        $price = price_booking($property, $search['check_in'], $search['check_out'], $rooms, ['addons' => $opts['addons'] ?? [], 'promo_code' => $opts['promo_code'] ?? null,
+            'email' => $guest['email'] ?? '', 'enforce_lead' => $opts['enforce_lead'] ?? true, 'guests' => $guestsPaid]);
+        if ($price['addon_errors']) throw new HoldConflict(reset($price['addon_errors']));
+        if (($opts['promo_code'] ?? '') !== '' && $price['promo_error']) throw new HoldConflict($price['promo_error']);
+        $promoCode = null;
+        foreach ($price['discounts'] as $d) if ($d['code']) $promoCode = $d['code'];
 
         // 2. Create the booking (pending, unpaid).
         $commission = val('SELECT pl.commission_percent FROM plans pl WHERE pl.id = ?', [$property['plan_id'] ?? 0]);
@@ -88,7 +114,8 @@ function create_hold(array $property, array $search, array $selection, array $gu
             'property_id' => $pid, 'reference' => new_booking_reference($property), 'manage_token' => random_token(24),
             'source' => $source, 'status' => 'pending', 'payment_status' => 'unpaid',
             'check_in' => $search['check_in'], 'check_out' => $search['check_out'], 'nights' => $search['nights'],
-            'adults' => $search['adults'], 'children' => $search['children'],
+            'adults' => $search['adults'], 'children' => $search['children'] - (int)($search['infants_in_children'] ?? 0), 'infants' => $inf,
+            'discount' => $price['discount'], 'addons_total' => $price['addons_total'], 'promo_code' => $promoCode, 'promotion_id' => $price['discounts'][0]['id'] ?? null,
             'guest_name' => $guest['name'], 'guest_email' => $guest['email'], 'guest_phone' => $guest['phone'],
             'guest_country' => $guest['country'] ?? null, 'special_requests' => $guest['special_requests'] ?? null,
             'subtotal' => $price['subtotal'], 'service_charge' => $price['service_charge'], 'vat' => $price['vat'],
@@ -110,9 +137,18 @@ function create_hold(array $property, array $search, array $selection, array $gu
             foreach ($nights as $d) $ins->execute([$pid, $uid, $d, $bookingId, $expires, now()]);
             $line = $price['rooms'][$i];
             insert('booking_rooms', ['property_id' => $pid, 'booking_id' => $bookingId, 'room_type_id' => (int)$r['room_type']['id'], 'unit_id' => $uid,
-                'adults' => $r['adults'], 'children' => $r['children'],
+                'adults' => $r['adults'], 'children' => $r['children'], 'infants' => $r['infants'], 'extra_beds' => $r['extra_beds'],
                 'nightly_rates' => e_json(array_map(fn($n) => $n['rate'], $line['nights'])), 'extras_total' => $line['extras_total'],
                 'line_total' => $line['line_total'], 'created_at' => now()]);
+        }
+        foreach ($price['addons'] as $a) {
+            insert('booking_addons', ['property_id' => $pid, 'booking_id' => $bookingId, 'addon_id' => $a['addon_id'], 'name' => $a['name'], 'pricing_type' => $a['pricing_type'],
+                'unit_price' => $a['unit_price'], 'quantity' => $a['quantity'], 'total' => $a['total'], 'taxable' => $a['taxable'],
+                'info' => $a['info'] ? e_json($a['info']) : null, 'service_date' => $search['check_in'], 'created_at' => now()]);
+        }
+        foreach ($price['discounts'] as $d) {
+            insert('promotion_uses', ['property_id' => $pid, 'promotion_id' => $d['id'], 'booking_id' => $bookingId, 'email' => mb_strtolower($guest['email'] ?? ''),
+                'discount' => $d['amount'], 'status' => 'held', 'created_at' => now()]);
         }
         $pdo->commit();
     } catch (PDOException $e) {
@@ -142,6 +178,7 @@ function expire_holds(): array
     $deleted = q("DELETE FROM availability_blocks WHERE reason = 'booking_hold' AND hold_expires_at IS NOT NULL AND hold_expires_at <= ?", [$now])->rowCount();
     foreach ($expired as $b) {
         $n = q("UPDATE bookings SET status = 'expired' WHERE id = ? AND property_id = ? AND status = 'pending' AND payment_status = 'unpaid'", [$b['id'], $b['property_id']])->rowCount();
+        if ($n) promo_uses_set($b, 'released');
         if ($n) log_activity('booking.expired', ['property_id' => (int)$b['property_id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference']]]);
     }
     return ['rows' => $deleted, 'bookings' => count($expired)];

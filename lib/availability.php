@@ -35,7 +35,27 @@ function validate_search(array $property, array $in): array
     if ($adults === false) $errors['adults'] = 'Choose 1 to 50 adults.';
     if ($children === false) $errors['children'] = 'Choose 0 to 50 children.';
     if ($errors) return [null, $errors];
-    return [['check_in' => $ci, 'check_out' => $co, 'nights' => count(date_range($ci, $co)), 'adults' => (int)$adults, 'children' => (int)$children], []];
+    // Child ages (if given): infants (≤ infant_max_age) are free, children (≤ child_max_age) pay the child rate, older count as adults.
+    $infants = 0;
+    $ages = null;
+    $kids = (int)$children;
+    $grown = 0;
+    if ($kids > 0 && isset($in['ages']) && is_array($in['ages'])) {
+        $ages = array_slice(array_values($in['ages']), 0, $kids);
+        if (count($ages) < $kids || array_filter($ages, fn($a) => !is_numeric($a) || (int)$a < 0 || (int)$a > 17)) return [null, ['ages' => 'Choose the age of each child.']];
+        $ages = array_map('intval', $ages);
+        $kids = 0;
+        foreach ($ages as $a) {
+            if ($a <= (int)($property['infant_max_age'] ?? 5)) $infants++;
+            elseif ($a <= (int)($property['child_max_age'] ?? 11)) $kids++;
+            else $grown++;
+        }
+    }
+    $query = ['check_in' => $ci, 'check_out' => $co, 'adults' => (int)$adults, 'children' => (int)$children] + ($ages !== null ? ['ages' => $ages] : []);
+    // When infants count toward occupancy they take a child place in the room (still free); otherwise they don't need a place.
+    $counted = !empty($property['infants_count_occupancy']);
+    return [['check_in' => $ci, 'check_out' => $co, 'nights' => count(date_range($ci, $co)), 'adults' => (int)$adults + $grown, 'children' => $kids + ($counted ? $infants : 0),
+        'infants' => $infants, 'infants_in_children' => $counted ? $infants : 0, 'ages' => $ages, 'query' => $query], []];
 }
 
 // Unit ids with a live block on any night of [$in, $out).
