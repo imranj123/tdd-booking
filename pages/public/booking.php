@@ -4,7 +4,8 @@ declare(strict_types=1);
 // Guest booking flow for one property. $params: property, base ('' on a custom domain, '/{slug}' on the platform), sub.
 //   ''               search, then results when dates are given
 //   'details'        GET: guest details form · POST: create the 15-minute hold
-//   'review/{token}' review & pay (payment comes in Session 4)
+//   'review/{token}' review & pay · 'payment/{token}' PayHere return (polls only) · 'status/{token}' JSON
+//   'cancel/{token}' PayHere cancel (releases hold) · 'manage/{token}' guest manage page (+ /voucher)
 $p = $params['property'];
 $base = $params['base'];
 $sub = $params['sub'];
@@ -123,16 +124,141 @@ if ($sub === 'details') {
     return;
 }
 
-/* ======================= Review & pay ======================= */
-if (str_starts_with($sub, 'review/')) {
-    $b = row('SELECT * FROM bookings WHERE property_id = ? AND manage_token = ?', [$pid, substr($sub, 7)]);
+/* ======================= Review & pay, payment return, status, cancel, manage ======================= */
+if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)?$#', $sub, $mm)) {
+    [, $step, $token] = $mm;
+    $b = row('SELECT * FROM bookings WHERE property_id = ? AND manage_token = ?', [$pid, $token]);
     if (!$b) abort(404);
+    $tok = fn(string $s) => $url('/' . $s . '/' . $token);
     $pb = json_decode((string)$b['price_breakdown'], true) ?: null;
     $left = $b['hold_expires_at'] ? strtotime($b['hold_expires_at']) - time() : 0;
-    $live = $b['status'] === 'pending' && $b['payment_status'] === 'unpaid' && $left > 0;
+    $live = $b['status'] === 'pending' && $b['payment_status'] === 'unpaid' && !$b['awaiting_approval'] && $left > 0;
     $again = $url('', ['check_in' => $b['check_in'], 'check_out' => $b['check_out'], 'adults' => $b['adults'], 'children' => $b['children']]);
-    $gws = enabled_gateway_names(property_gateways($pid));
+    $gws = checkout_gateways($p, $b);
+    $final = in_array($b['status'], ['confirmed', 'checked_in', 'checked_out', 'cancelled', 'expired', 'no_show', 'payment_conflict'], true) || $b['awaiting_approval'];
 
+    // Status JSON for the return page (never changes anything).
+    if ($step === 'status') {
+        set_header('Content-Type', 'application/json');
+        set_header('Cache-Control', 'no-store');
+        echo e_json(['status' => $b['status'], 'label' => booking_status_label($b), 'final' => (bool)$final]);
+        return;
+    }
+    if ($step === 'manage' && isset($mm[3])) {
+        if (!in_array($b['status'], ['confirmed', 'checked_in', 'checked_out'], true)) abort(404);
+        set_header('Content-Type', 'application/pdf');
+        set_header('Content-Disposition', 'inline; filename="voucher-' . $b['reference'] . '.pdf"');
+        echo booking_voucher_pdf($b, $p);
+        return;
+    }
+    // PayHere cancel_url: the guest gave up, so the hold is released now.
+    if ($step === 'cancel') {
+        if ($b['status'] === 'pending' && $b['payment_status'] === 'unpaid' && !$b['awaiting_approval']) {
+            $b = release_booking($b, 'expired');
+            log_activity('payment.cancelled_by_guest', ['property_id' => $pid, 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference']]]);
+        }
+        flash('Payment cancelled. Your rooms were released.', 'err');
+        redirect($again);
+    }
+    if ($step === 'review' && is_post()) {
+        $provider = (string)($_POST['gateway'] ?? '');
+        if (!$live) { flash('This hold has ended. Please search again.', 'err'); redirect($tok('review')); }
+        if (!isset($gws[$provider])) { flash('Choose how you would like to pay.', 'err'); redirect($tok('review')); }
+        if ($provider === 'payhere') {
+            $g = gateway_for($p, 'payhere', ['return' => guest_url($p, '/payment/' . $token), 'cancel' => guest_url($p, '/cancel/' . $token), 'notify' => app_url('/payments/payhere/notify')]);
+            $co = $g->createCheckout($b, $b['deposit_due']);
+            update_where('bookings', ['payment_method' => 'payhere', 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
+            log_activity('payment.checkout_started', ['property_id' => $pid, 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'provider' => 'payhere', 'amount' => $b['deposit_due']]]);
+            $head('Redirecting to payment'); ?>
+  <section class="card g-main narrow">
+    <h1 class="g-title">Taking you to PayHere…</h1>
+    <p>You will pay <b><?= h(money($b['deposit_due'], $b['currency'])) ?></b> on PayHere's secure page.</p>
+    <form method="post" action="<?= h($co['url']) ?>" data-autosubmit>
+      <?php foreach ($co['fields'] as $k => $val): ?><input type="hidden" name="<?= h($k) ?>" value="<?= h((string)$val) ?>"><?php endforeach; ?>
+      <button class="btn accent lg" type="submit">Continue to PayHere</button>
+    </form>
+  </section>
+<?php       $foot();
+            return;
+        }
+        if (!choose_manual_payment($b, $provider)) { flash('Sorry, these rooms are no longer free. Please search again.', 'err'); redirect($again); }
+        redirect($tok('manage'));
+    }
+    if ($step === 'manage' && is_post()) {
+        if (($_POST['action'] ?? '') === 'cancel' && guest_can_cancel($b, $p)) {
+            cancel_booking($b, 'guest', trim((string)($_POST['reason'] ?? '')) ?: null);
+            flash('Your booking was cancelled. Any refund is arranged by the property.');
+        }
+        redirect($tok('manage'));
+    }
+
+    $facts = function () use ($b, $p): void { ?>
+      <dl class="facts">
+        <div><dt>Guest</dt><dd><?= h($b['guest_name']) ?><br><span class="muted small"><?= h($b['guest_email']) ?> · <?= h($b['guest_phone']) ?></span></dd></div>
+        <div><dt>Check-in</dt><dd><?= h(date('D j M Y', strtotime($b['check_in']))) ?><br><span class="muted small">from <?= h(substr($p['check_in_time'], 0, 5)) ?></span></dd></div>
+        <div><dt>Check-out</dt><dd><?= h(date('D j M Y', strtotime($b['check_out']))) ?><br><span class="muted small">by <?= h(substr($p['check_out_time'], 0, 5)) ?></span></dd></div>
+        <div><dt>Guests</dt><dd><?= (int)$b['adults'] ?> adults<?= $b['children'] ? ', ' . (int)$b['children'] . ' children' : '' ?></dd></div>
+        <div><dt>Paid</dt><dd><?= h(money($b['amount_paid'], $b['currency'])) ?> of <?= h(money($b['total'], $b['currency'])) ?></dd></div>
+      </dl>
+      <?php if ($b['special_requests']): ?><p class="small"><b>Requests:</b> <?= nl2br(h($b['special_requests'])) ?></p><?php endif;
+    };
+    $side = '<aside class="card g-side"><h2>Price</h2>' . ($pb ? price_breakdown_html($pb) : '<p>' . h(money($b['total'], $b['currency'])) . '</p>') . '</aside>';
+
+    if ($step === 'payment') {
+        $head('Payment'); ?>
+  <div class="g-grid">
+    <section class="card g-main" data-poll="<?= h($tok('status')) ?>" data-poll-done="<?= h($tok('manage')) ?>">
+      <p class="eyebrow">Booking <?= h($b['reference']) ?></p>
+      <?php if ($final): ?>
+        <h1 class="g-title"><?= h(booking_status_label($b)) ?></h1>
+        <p><a class="btn accent" href="<?= h($tok('manage')) ?>">View your booking</a></p>
+      <?php else: ?>
+        <h1 class="g-title">Checking your payment…</h1>
+        <p data-poll-text>We are waiting for PayHere to confirm your payment. This page updates by itself.</p>
+        <p class="muted small">If nothing changes in a few minutes, you will get an email, or contact us with your reference.</p>
+      <?php endif; ?>
+      <?php $contact(); ?>
+    </section>
+    <?= $side ?>
+  </div>
+<?php   $foot();
+        return;
+    }
+
+    if ($step === 'manage') {
+        $head('Your booking'); ?>
+  <div class="g-grid">
+    <section class="card g-main">
+      <p class="eyebrow">Booking <?= h($b['reference']) ?></p>
+      <h1 class="g-title"><?= h(booking_status_label($b)) ?></h1>
+      <?php if ($b['awaiting_approval']): ?><p>Your dates are reserved. <?= h($p['name']) ?> will confirm your booking shortly.</p><?php endif; ?>
+      <?php if ($b['status'] === 'payment_conflict'): ?><p>We received your payment but need to confirm your rooms by hand. We will contact you shortly.</p><?php endif; ?>
+      <?php $facts(); ?>
+      <div class="public-actions">
+        <?php if (in_array($b['status'], ['confirmed', 'checked_in', 'checked_out'], true)): ?><a class="btn accent" href="<?= h($tok('manage') . '/voucher') ?>">Download voucher (PDF)</a><?php endif; ?>
+      </div>
+      <?php if (guest_can_cancel($b, $p)): ?>
+        <details class="policy"><summary>Cancel this booking</summary>
+          <?php if ($p['cancellation_policy']): ?><p class="small"><?= nl2br(h($p['cancellation_policy'])) ?></p><?php endif; ?>
+          <p class="small">Refunds are arranged by the property directly.</p>
+          <form method="post" action="<?= h($tok('manage')) ?>" class="form" data-confirm="Cancel this booking? This cannot be undone.">
+            <?= csrf_field() ?><input type="hidden" name="action" value="cancel">
+            <?= field('reason', ['label' => 'Reason (optional)', 'maxlen' => 255], '') ?>
+            <button class="btn danger" type="submit">Cancel booking</button>
+          </form>
+        </details>
+      <?php elseif (in_array($b['status'], ['pending', 'confirmed'], true)): ?>
+        <p class="small muted">To change or cancel, please contact us.</p>
+      <?php endif; ?>
+      <?php $contact(); ?>
+    </section>
+    <?= $side ?>
+  </div>
+<?php   $foot();
+        return;
+    }
+
+    // Review & pay
     $head('Review your booking');
     ?>
   <ol class="steps" aria-label="Booking steps"><li class="done">Dates</li><li class="done">Rooms</li><li class="done">Your details</li><li class="on" aria-current="step">Review &amp; pay</li></ol>
@@ -143,35 +269,39 @@ if (str_starts_with($sub, 'review/')) {
         <h1 class="g-title">Review &amp; pay</h1>
         <div class="hold-timer" data-countdown="<?= (int)$left ?>" role="timer" aria-live="polite">Your rooms are held for <b data-countdown-text><?= sprintf('%d:%02d', intdiv($left, 60), $left % 60) ?></b></div>
         <div class="hold-expired" hidden><b>Your hold has ended.</b> The rooms may still be free. <a href="<?= h($again) ?>">Search again</a></div>
-      <?php elseif (in_array($b['status'], ['expired', 'pending'], true)): ?>
+      <?php elseif ($final): ?>
+        <h1 class="g-title"><?= h(booking_status_label($b)) ?></h1>
+        <p><a class="btn" href="<?= h($tok('manage')) ?>">View your booking</a></p>
+      <?php else: ?>
         <h1 class="g-title">This hold has ended</h1>
         <p>We held your rooms for <?= HOLD_MINUTES ?> minutes. They may still be free.</p>
         <p><a class="btn accent" href="<?= h($again) ?>">Search the same dates again</a></p>
-      <?php else: ?>
-        <h1 class="g-title">Booking <?= h(str_replace('_', ' ', $b['status'])) ?></h1>
       <?php endif; ?>
-      <dl class="facts">
-        <div><dt>Guest</dt><dd><?= h($b['guest_name']) ?><br><span class="muted small"><?= h($b['guest_email']) ?> · <?= h($b['guest_phone']) ?></span></dd></div>
-        <div><dt>Check-in</dt><dd><?= h(date('D j M Y', strtotime($b['check_in']))) ?><br><span class="muted small">from <?= h(substr($p['check_in_time'], 0, 5)) ?></span></dd></div>
-        <div><dt>Check-out</dt><dd><?= h(date('D j M Y', strtotime($b['check_out']))) ?><br><span class="muted small">by <?= h(substr($p['check_out_time'], 0, 5)) ?></span></dd></div>
-        <div><dt>Guests</dt><dd><?= (int)$b['adults'] ?> adults<?= $b['children'] ? ', ' . (int)$b['children'] . ' children' : '' ?></dd></div>
-      </dl>
-      <?php if ($b['special_requests']): ?><p class="small"><b>Requests:</b> <?= nl2br(h($b['special_requests'])) ?></p><?php endif; ?>
+      <?php $facts(); ?>
       <?php if ($live): ?>
         <div class="pay-box">
           <h2>Payment</h2>
           <?php if ($gws): ?>
-            <p class="muted">Pay <b><?= h(money($b['deposit_due'], $b['currency'])) ?></b> now with <?= h(implode(', ', $gws)) ?>.</p>
-            <button class="btn accent lg" type="button" disabled>Online payment opens soon</button>
-            <p class="muted small">Online payment is being connected. To confirm now, contact us with your reference <b><?= h($b['reference']) ?></b>.</p>
+            <form method="post" action="<?= h($tok('review')) ?>" class="form">
+              <?= csrf_field() ?>
+              <fieldset class="gw-list"><legend class="sr-only">How would you like to pay?</legend>
+              <?php $first = true; foreach ($gws as $prov => $name):
+                  $def = PAYMENT_GATEWAYS[$prov];
+                  $note = $prov === 'payhere' ? 'Pay ' . money($b['deposit_due'], $b['currency']) . ' now by card' . (to_cents($b['balance_due']) > 0 ? ', ' . money($b['balance_due'], $b['currency']) . ' at the property' : '')
+                      : ((gateway_config(property_gateways($pid)[$prov])['instructions'] ?? '') ?: ($prov === 'pay_at_property' ? 'Pay the full amount when you arrive.' : 'Pay by bank transfer; the property sends the details.')); ?>
+                <label class="gw-opt"><input type="radio" name="gateway" value="<?= h($prov) ?>"<?= $first ? ' checked' : '' ?>> <span><b><?= h($name) ?></b><small><?= h($note) ?></small></span></label>
+              <?php $first = false; endforeach; ?>
+              </fieldset>
+              <button class="btn accent lg" type="submit">Confirm and pay</button>
+            </form>
           <?php else: ?>
-            <p>Online payment isn't available for this property yet. Contact us with your reference <b><?= h($b['reference']) ?></b> to confirm.</p>
+            <p>Online booking isn't available for this property yet. Contact us with your reference <b><?= h($b['reference']) ?></b> to confirm.</p>
           <?php endif; ?>
-          <?php $contact(); ?>
+          <?php if (!$gws): $contact(); endif; ?>
         </div>
       <?php endif; ?>
     </section>
-    <aside class="card g-side"><h2>Price</h2><?= $pb ? price_breakdown_html($pb) : '<p>' . h(money($b['total'], $b['currency'])) . '</p>' ?></aside>
+    <?= $side ?>
   </div>
 <?php
     $foot();

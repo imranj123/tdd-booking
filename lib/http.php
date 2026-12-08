@@ -73,11 +73,16 @@ function routes(): array
         ['GET|POST', '/admin/amenities', 'admin', 'admin/amenities'],
         ['GET|POST', '/admin/domains', 'admin', 'admin/domains'],
         ['GET', '/admin/activity', 'admin', 'admin/activity'],
+        ['GET', '/admin/bookings', 'admin', 'admin/bookings'],
+        ['GET', '/admin/payment-conflicts', 'admin', 'admin/payment_conflicts'],
 
         ['GET', '/dashboard', 'dashboard', 'dashboard/home'],
         ['GET', '/dashboard/choose', 'user', 'dashboard/choose'],
         ['POST', '/dashboard/switch', 'user', 'dashboard/switch'],
-        ['GET', '/dashboard/bookings', 'dashboard', 'dashboard/soon'],
+        ['GET', '/dashboard/bookings', 'dashboard', 'dashboard/bookings'],
+        ['GET', '/dashboard/bookings/export', 'dashboard', 'dashboard/bookings', ['csv' => true]],
+        ['GET|POST', '/dashboard/bookings/new', 'dashboard', 'dashboard/booking_new', ['perm' => 'bookings.manage']],
+        ['GET|POST', '/dashboard/bookings/{id}', 'dashboard', 'dashboard/booking_show', ['post_perm' => 'bookings.manage']],
         ['GET|POST', '/dashboard/calendar', 'dashboard', 'dashboard/calendar', ['post_perm' => 'calendar.edit']],
         ['GET|POST', '/dashboard/rooms', 'dashboard', 'dashboard/rooms', ['post_perm' => 'inventory.edit']],
         ['GET|POST', '/dashboard/rooms/new', 'dashboard', 'dashboard/room_form', ['perm' => 'inventory.edit']],
@@ -97,6 +102,7 @@ function routes(): array
         ['POST', '/_system/migrate', 'system', 'system/migrate'],
         ['POST', '/_system/seed', 'system', 'system/seed'],
         ['POST', '/_system/expire-holds', 'system', 'system/expire_holds'],
+        ['POST', '/payments/payhere/notify', 'webhook', 'webhook_payhere'],
         ['GET', '/widget.js', 'public', 'widget_js'],
         ['GET', '/widget/{slug}.json', 'public', 'widget_json'],
         ['GET|POST', '/dashboard/settings/widget', 'dashboard', 'dashboard/settings_widget', ['perm' => 'settings.edit']],
@@ -143,7 +149,7 @@ function handle_request(): void
         if (!$p) abort(404, 'There is no booking site at this address.');
         if (preg_match('#^/media/logo/(\d+)$#', $path, $m) && (int)$m[1] === (int)$p['id']) { run_page('media_logo', ['id' => $m[1]]); return; }
         if (preg_match(route_regex('/media/photos/{pid}/{file}'), $path, $m) && (int)$m['pid'] === (int)$p['id']) { run_page('media_photo', ['pid' => $m['pid'], 'file' => $m['file']]); return; }
-        if (!preg_match('#^/(details|review/[a-f0-9]{48})?$#', $path, $m)) abort(404);
+        if (!preg_match('#^/(details|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
         run_page('public/booking', ['property' => $p, 'base' => '', 'sub' => $m[1] ?? '']);
         return;
     }
@@ -161,15 +167,15 @@ function handle_request(): void
         if (!in_array($method, explode('|', $methods), true)) abort(405);
         $params = array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
         guard_zone($zone, $path);
-        if ($method === 'POST' && $zone !== 'system') check_csrf();
+        if ($method === 'POST' && !in_array($zone, ['system', 'webhook'], true)) check_csrf();
         if (!empty($opts['perm']) && !can($opts['perm'])) abort(403, 'Your role on this property can\'t open this page.');
         if ($method === 'POST' && !empty($opts['post_perm']) && !can($opts['post_perm'])) abort(403, 'Only the property owner can do this.');
-        run_page($page, $params);
+        run_page($page, $params + ($opts['csv'] ?? false ? ['csv' => true] : []));
         return;
     }
 
     // 3. booking.thedifferencedigital.com/{slug} → property's public booking page.
-    if (preg_match('#^/([a-z0-9-]+)(?:/(details|review/[a-f0-9]{48}))?$#', $path, $m) && ($p = property_for_slug($m[1]))) {
+    if (preg_match('#^/([a-z0-9-]+)(?:/(details|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]))) {
         run_page('public/booking', ['property' => $p, 'base' => '/' . $m[1], 'sub' => $m[2] ?? '']);
         return;
     }
@@ -216,7 +222,7 @@ function security_headers(): array
         'X-Content-Type-Options' => 'nosniff',
         'X-Frame-Options' => 'DENY',
         'Referrer-Policy' => 'strict-origin-when-cross-origin',
-        'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'",
+        'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk; frame-ancestors 'none'; base-uri 'self'",
         'Cache-Control' => 'no-store',
     ];
     if (!is_production()) $h['X-Robots-Tag'] = 'noindex, nofollow';

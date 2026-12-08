@@ -469,3 +469,13 @@ main.public { max-width: 1120px; padding-top: 18px; }
 .hold-expired { padding: 12px 16px; border-radius: 16px; background: var(--warn-bg); color: var(--warn); margin-bottom: 16px; }
 .pay-box { margin-top: 18px; padding: 20px; border-radius: 22px; background: #F6F9F3; }
 .pay-box .btn[disabled] { opacity: .55; cursor: not-allowed; }
+
+/* Checkout gateway choice */
+.gw-list{border:0;padding:0;margin:0 0 16px;display:grid;gap:10px}
+.gw-opt{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1.5px solid #dfe8d8;border-radius:16px;cursor:pointer;background:#fff}
+.gw-opt:has(input:checked){border-color:var(--primary,#0E4A2F);background:#F4F7F1}
+.gw-opt span{display:flex;flex-direction:column;gap:2px}.gw-opt small{color:#5b6b60}
+.g-main.narrow{max-width:560px;margin:24px auto;text-align:center}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:14px}.filters .field{margin:0}
+.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+.stat-row .stat{background:#fff;border-radius:18px;padding:14px 16px}.stat-row .stat b{display:block;font-size:22px;font-weight:800}.stat-row .stat span{color:#5b6b60;font-size:13px}

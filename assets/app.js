@@ -124,6 +124,7 @@
       pop.querySelector('[data-f=guest]').textContent = b.guest + ' · ' + b.guests;
       pop.querySelector('[data-f=dates]').textContent = b.in + ' → ' + b.out;
       pop.querySelector('[data-f=meta]').textContent = b.status;
+      pop.querySelector('[data-f=link]').setAttribute('href', '/dashboard/bookings/' + b.id);
       pop.hidden = false;
       pop.querySelector('[data-pop-close]').focus();
     };
@@ -148,4 +149,17 @@
       if (box) box.checked = true;
     });
   }
+
+  // PayHere redirect page: submit the signed form straight away.
+  document.querySelectorAll('form[data-autosubmit]').forEach(function (f) { setTimeout(function () { f.submit(); }, 400); });
+  // Payment return page: poll the booking status (the page never confirms anything itself).
+  document.querySelectorAll('[data-poll]').forEach(function (el) {
+    var tries = 0;
+    (function tick() {
+      fetch(el.getAttribute('data-poll'), { headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.final) { window.location.href = el.getAttribute('data-poll-done'); return; }
+        if (++tries < 60) setTimeout(tick, 3000);
+      }).catch(function () { if (++tries < 60) setTimeout(tick, 5000); });
+    })();
+  });
 })();
