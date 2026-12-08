@@ -78,7 +78,8 @@ function confirm_booking(array $b, array $o = []): bool
         }
         $paid = from_cents(to_cents($b['amount_paid']) + to_cents($amount));
         update_where('bookings', [
-            'status' => $alreadyLive ? $b['status'] : 'confirmed', 'confirmed_at' => $b['confirmed_at'] ?? now(), 'hold_expires_at' => null, 'awaiting_approval' => 0,
+            'status' => $alreadyLive ? $b['status'] : 'confirmed', 'confirmed_at' => $b['confirmed_at'] ?? now(),
+            'commission_rate_snapshot' => $alreadyLive ? $b['commission_rate_snapshot'] : plan_commission_rate((int)$b['property_id']), 'hold_expires_at' => null, 'awaiting_approval' => 0,
             'payment_method' => $o['method'] ?? $o['provider'] ?? $b['payment_method'], 'amount_paid' => $paid,
             'payment_status' => payment_status_for($paid, $b['deposit_due'], $b['total']), 'updated_at' => now(),
         ], 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
@@ -88,6 +89,7 @@ function confirm_booking(array $b, array $o = []): bool
         throw $e;
     }
     $b = reload_booking($b);
+    stats_refresh_booking($b);
     log_activity('booking.confirmed', ['property_id' => (int)$b['property_id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'],
         'meta' => ['reference' => $b['reference'], 'via' => $o['provider'] ?? $o['method'] ?? 'manual', 'amount' => $amount]]);
     if (empty($alreadyLive)) {
@@ -137,7 +139,9 @@ function release_booking(array $b, string $status, ?string $by = null, ?string $
     $data = ['status' => $status, 'hold_expires_at' => null, 'awaiting_approval' => 0, 'updated_at' => now()];
     if ($status === 'cancelled') $data += ['cancelled_at' => now(), 'cancelled_by' => $by, 'cancel_reason' => $reason ? mb_substr($reason, 0, 255) : null];
     update_where('bookings', $data, 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
-    return reload_booking($b);
+    $b = reload_booking($b);
+    stats_refresh_booking($b);
+    return $b;
 }
 
 function cancel_booking(array $b, string $by, ?string $reason = null): array
@@ -256,4 +260,11 @@ function create_manual_booking(array $property, array $search, array $selection,
     $b = reload_booking($b);
     confirm_booking($b, ['method' => 'manual']);
     return reload_booking($b);
+}
+
+// Plan commission rate frozen on the booking when it is confirmed (null = plan without commission).
+function plan_commission_rate(int $propertyId): ?string
+{
+    $r = val('SELECT pl.commission_percent FROM properties p JOIN plans pl ON pl.id = p.plan_id WHERE p.id = ?', [$propertyId]);
+    return $r === false || $r === null ? null : (string)$r;
 }

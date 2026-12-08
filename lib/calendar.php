@@ -82,6 +82,7 @@ function block_dates(int $propertyId, array $unitIds, string $from, string $to, 
         throw $e;
     }
     log_activity('calendar.blocked', ['property_id' => $propertyId, 'meta' => ['units' => $unitIds, 'from' => $from, 'to' => $to, 'reason' => $reason, 'note' => $note]]);
+    stats_rebuild($propertyId, $from, add_days($to, 1));
     return ['ok' => true, 'error' => null, 'count' => $n];
 }
 
@@ -97,5 +98,6 @@ function unblock_dates(int $propertyId, array $unitIds, string $from, string $to
     $n = q("DELETE FROM availability_blocks WHERE property_id = ? AND unit_id IN ($in) AND date BETWEEN ? AND ? AND reason IN ('owner_block', 'maintenance')",
         [$propertyId, ...$unitIds, $from, $to])->rowCount();
     log_activity('calendar.unblocked', ['property_id' => $propertyId, 'meta' => ['units' => $unitIds, 'from' => $from, 'to' => $to, 'nights' => $n]]);
+    stats_rebuild($propertyId, $from, add_days($to, 1));
     return ['ok' => true, 'error' => null, 'count' => $n];
 }
