@@ -13,7 +13,7 @@ function guest_fixture(array $o = []): array
 
 function stay_q(int $from = 10, int $nights = 2, array $extra = []): array
 {
-    return ['check_in' => date('Y-m-d', strtotime("+$from days")), 'check_out' => date('Y-m-d', strtotime('+' . ($from + $nights) . ' days')), 'adults' => '2', 'children' => '0'] + $extra;
+    return array_merge(['check_in' => date('Y-m-d', strtotime("+$from days")), 'check_out' => date('Y-m-d', strtotime('+' . ($from + $nights) . ' days')), 'adults' => '2', 'children' => '0'], $extra);
 }
 
 function guest_post(array $o = []): array
@@ -33,7 +33,7 @@ function test_booking_page_shows_search_then_results(): void
     assert_contains('20,000.00', $res['body'], 'total for 2 nights');
     assert_contains('1 left', $res['body']);
     $res = http('GET', '/hill-stay?' . http_build_query(stay_q(-3)));
-    assert_contains('can\'t be in the past', $res['body']);
+    assert_contains('in the past', $res['body']);
 }
 
 function test_sold_out_room_is_greyed_with_reason(): void

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function room_post(array $o = []): array
 {
-    return array_merge(['do' => 'save', 'name' => 'Deluxe Double', 'slug' => '', 'description' => '', 'max_adults' => '2', 'max_children' => '1', 'max_occupancy' => '3',
+    return array_merge(['do' => 'save', 'name' => 'Deluxe Double', 'slug' => '', 'description' => '', 'max_adults' => '2', 'max_children' => '1', 'max_occupancy' => '3', 'base_occupancy' => '2',
         'bed_config' => '1 king', 'size_sqm' => '30', 'base_rate' => '20000', 'extra_adult_rate' => '', 'extra_child_rate' => ''], $o);
 }
 
