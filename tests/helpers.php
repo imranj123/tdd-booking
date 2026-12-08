@@ -101,3 +101,40 @@ function assert_throws(callable $fn, string $msg = 'Expected an exception'): voi
     try { $fn(); } catch (Throwable) { return; }
     fail_test($msg);
 }
+
+/* ---------- Inventory factories (Session 2) ---------- */
+
+function make_unit(array $property, int $roomTypeId, string $name = '', string $status = 'active'): int
+{
+    static $n = 0;
+    $n++;
+    return insert('units', ['property_id' => $property['id'], 'room_type_id' => $roomTypeId, 'name' => $name ?: "Unit $n", 'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
+}
+
+function make_season(array $property, ?int $roomTypeId, string $start, string $end, string $rate, ?string $weekend = null, int $min = 1, string $name = 'Season'): int
+{
+    return insert('rate_seasons', ['property_id' => $property['id'], 'room_type_id' => $roomTypeId, 'name' => $name, 'start_date' => $start, 'end_date' => $end,
+        'nightly_rate' => $rate, 'weekend_rate' => $weekend, 'min_nights' => $min, 'created_at' => now(), 'updated_at' => now()]);
+}
+
+// A booking on one unit with its nights marked 'booked' (or 'booking_hold' with $holdExpires).
+function make_booking(array $property, int $roomTypeId, int $unitId, string $in, string $out, string $status = 'confirmed', ?string $holdExpires = null): int
+{
+    static $n = 0;
+    $n++;
+    $nights = date_range($in, $out);
+    $bid = insert('bookings', ['property_id' => $property['id'], 'reference' => 'TST-' . $n . '-' . random_token(3), 'status' => $status, 'check_in' => $in, 'check_out' => $out,
+        'nights' => count($nights), 'adults' => 2, 'guest_name' => "Guest $n", 'guest_email' => "guest$n@example.com", 'guest_phone' => '+94770000000',
+        'created_at' => now(), 'updated_at' => now()]);
+    insert('booking_rooms', ['property_id' => $property['id'], 'booking_id' => $bid, 'room_type_id' => $roomTypeId, 'unit_id' => $unitId, 'nightly_rates' => '{}', 'created_at' => now()]);
+    foreach ($nights as $d) insert('availability_blocks', ['property_id' => $property['id'], 'unit_id' => $unitId, 'date' => $d, 'reason' => $holdExpires ? 'booking_hold' : 'booked',
+        'booking_id' => $bid, 'hold_expires_at' => $holdExpires, 'created_at' => now()]);
+    return $bid;
+}
+
+function owner_of(array $property): array
+{
+    $u = make_user();
+    add_member($property, $u, 'owner');
+    return $u;
+}
