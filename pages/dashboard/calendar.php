@@ -34,6 +34,9 @@ $types = scoped_rows('room_types', 'is_active = 1', [], 'sort_order, id');
 $unitsByType = [];
 foreach (rows('SELECT * FROM units WHERE property_id = ? ORDER BY CHAR_LENGTH(name), name', [$pid]) as $u) $unitsByType[(int)$u['room_type_id']][] = $u;
 $cells = calendar_cells($pid, $start, $end);
+// Units guests could book each night (same rules as the booking page, including whole-property room types).
+$freeByDate = [];
+foreach ($dates as $d) $freeByDate[$d] = free_units_by_type($pid, $d, add_days($d, 1));
 
 // Booking summaries for booked / held cells in view.
 $bookingIds = [];
@@ -82,8 +85,7 @@ page_head('Calendar', $edit ? 'Tap a night, then another night, to pick a range.
     <tr class="cal-type"><th scope="rowgroup" colspan="<?= count($dates) + 1 ?>"><a href="/dashboard/rooms/<?= (int)$t['id'] ?>"><?= h($t['name']) ?></a></th></tr>
     <tr class="cal-free"><th scope="row" class="cal-unit"><small>Units free</small></th>
       <?php foreach ($dates as $d):
-          $free = 0;
-          foreach ($list as $u) if ($u['status'] === 'active' && !isset($cells[(int)$u['id']][$d])) $free++; ?>
+          $free = count($freeByDate[$d][(int)$t['id']] ?? []); ?>
         <td class="<?= $free === 0 ? 'none' : '' ?>"><?= $free ?></td>
       <?php endforeach; ?></tr>
     <?php if (!$list): ?><tr><th scope="row" class="cal-unit muted small">No units</th><td colspan="<?= count($dates) ?>"></td></tr><?php endif; ?>
