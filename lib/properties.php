@@ -43,7 +43,7 @@ function property_defs(): array
         'deposit_percent' => ['label' => 'Deposit %', 'type' => 'decimal', 'min' => 1, 'max' => 100, 'help' => 'Only used for a percentage deposit.'],
         'auto_confirm_pay_at_property' => ['label' => 'Confirm "pay at property" bookings automatically', 'type' => 'checkbox', 'help' => 'Off: you approve each one in Bookings.'],
         'guest_cancel_days' => ['label' => 'Guests can cancel online until (days before check-in)', 'type' => 'int', 'min' => 0, 'max' => 365, 'help' => 'Leave empty if guests must contact you to cancel.'],
-        'report_noshow_revenue' => ['label' => 'No-shows in reports', 'type' => 'select', 'options' => ['paid' => 'Count only what the guest paid', 'total' => 'Count the full booking value', 'none' => 'Leave them out'], 'required' => true],
+        'report_noshow_revenue' => ['label' => 'No-shows in reports', 'type' => 'select', 'options' => ['paid' => 'Count only what the guest paid', 'total' => 'Count the full booking value', 'none' => 'Leave them out'], 'default' => 'paid'],
         'report_exclude_owner_blocks' => ['label' => 'Owner blocks reduce available room nights in reports', 'type' => 'checkbox', 'help' => 'Off: blocked nights still count as available (only maintenance is removed).'],
         'cancellation_policy' => ['label' => 'Cancellation policy', 'type' => 'textarea', 'maxlen' => 5000, 'rows' => 5],
         'terms' => ['label' => 'Terms & conditions', 'type' => 'textarea', 'maxlen' => 20000, 'rows' => 6],
