@@ -83,5 +83,21 @@ Theme for every screen, including the future guest booking pages:
 - References `{CODE}-{YYMM}-{4}` without 0/O/1/I/L; `properties.code` (3–4 letters). `manage_token` for guest links.
 - Embed widget: `/widget.js` + `/widget/{slug}.json`; snippet under Settings → Website widget.
 
-## Not built yet (later sessions)
-Gateway checkout and payment notifications, emails, manage-booking page, Bookings screen.
+## Payments, emails and bookings (Session 4)
+- Gateways: `lib/gateways.php` (`PaymentGateway`: createCheckout / verifyNotification / getStatus). Checkout today: PayHere,
+  pay at property, bank transfer (`'checkout' => true` in `PAYMENT_GATEWAYS`). `checkout_gateways()` = what the guest can pick;
+  none → the review page shows the "Contact property" block.
+- PayHere: hash and md5sig are built server-side only. `/payments/payhere/notify` (zone `webhook`, no CSRF) →
+  `process_payhere_notification()`: md5sig with the property's own secret, idempotent on (provider, payment_id), raw payload kept
+  (without md5sig), amount + currency checked. Late or mismatched payments become `payment_conflict` and alert owners + super admins.
+  The return page only polls `/status/{token}`; it never confirms. `/cancel/{token}` releases the hold.
+- Booking life cycle lives in `lib/bookings.php` (`confirm_booking`, `choose_manual_payment`, `cancel_booking`, `release_booking`,
+  `record_payment`, `create_manual_booking`). Confirming re-checks the units under a property lock.
+- Pay at property: auto-confirm if `properties.auto_confirm_pay_at_property`, else `awaiting_approval` with non-expiring hold rows.
+- Emails: `lib/emails.php` — every email goes to `email_log` first, is sent at once and retried by the cron (`retry_email_queue`).
+  Confirmation emails attach the PDF voucher (`lib/pdf.php`, no library).
+- Guest manage page `/manage/{token}` (voucher, online cancel until `guest_cancel_days` before check-in; refunds are manual).
+- Dashboard Bookings (`bookings.manage`; price override needs `bookings.override`), super admin `/admin/bookings`, `/admin/payment-conflicts`.
+
+## Not built yet
+Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA sync.
