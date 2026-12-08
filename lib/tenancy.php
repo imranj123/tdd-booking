@@ -157,9 +157,13 @@ function clean_domain(string $d): string
     return rtrim($d, '.');
 }
 
-// "name" or "name DESC" — validated, never raw user input.
+// "name", "name DESC" or "sort_order, id" — validated, never raw user input.
 function order_clause(string $order): string
 {
-    if (!preg_match('/^([a-z_]+)(?: (ASC|DESC))?$/', $order, $m)) throw new InvalidArgumentException('Bad ORDER BY.');
-    return '`' . $m[1] . '`' . (isset($m[2]) ? ' ' . $m[2] : '');
+    $out = [];
+    foreach (explode(',', $order) as $part) {
+        if (!preg_match('/^([a-z_]+)(?: (ASC|DESC))?$/', trim($part), $m)) throw new InvalidArgumentException('Bad ORDER BY.');
+        $out[] = '`' . $m[1] . '`' . (isset($m[2]) ? ' ' . $m[2] : '');
+    }
+    return implode(', ', $out);
 }
