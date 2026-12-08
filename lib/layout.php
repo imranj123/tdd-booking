@@ -57,16 +57,17 @@ function layout_start(string $title, array $o = []): void
     $shell = in_array($zone, ['admin', 'dashboard'], true);
     $GLOBALS['__shell'] = $shell;
     ?><!doctype html>
-<html lang="en">
+<html lang="<?= h($zone === 'public' ? (lang() === 'zh' ? 'zh-Hans' : lang()) : 'en') ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= h($title) ?> · <?= h($p['name'] ?? 'TDD Booking') ?></title>
+<title><?= h(!empty($o['full_title']) ? $title : $title . ' · ' . ($p['name'] ?? 'TDD Booking')) ?></title>
+<?= $o['head'] ?? '' ?>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=8">
+<link rel="stylesheet" href="/assets/app.css?v=9">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
-<script src="/assets/app.js?v=4" defer></script>
+<script src="/assets/app.js?v=5" defer></script>
 </head>
 <body class="zone-<?= h($zone) ?>">
 <?php if (!is_production() && $zone !== 'public'): ?><div class="env-bar"><?= h(strtoupper(app_env())) ?> — test data only</div><?php endif; ?>
@@ -165,7 +166,7 @@ function settings_tabs(string $active): void
         $tabs['/dashboard/settings/branding'] = 'Branding';
     }
     if (can('payments.edit')) $tabs['/dashboard/settings/payments'] = 'Payments';
-    if (can('settings.edit')) $tabs['/dashboard/settings/widget'] = 'Website widget';
+    if (can('settings.edit')) { $tabs['/dashboard/settings/website'] = 'Website & SEO'; $tabs['/dashboard/settings/translations'] = 'Translations'; $tabs['/dashboard/settings/widget'] = 'Website widget'; }
     echo '<nav class="tabs" aria-label="Settings">';
     foreach ($tabs as $href => $label) echo '<a href="' . h($href) . '"' . ($href === $active ? ' class="on" aria-current="page"' : '') . '>' . h($label) . '</a>';
     echo '</nav>';

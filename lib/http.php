@@ -120,6 +120,8 @@ function routes(): array
         ['GET', '/admin/billing/{id}/pdf', 'admin', 'admin/statement', ['pdf' => true]],
         ['GET', '/widget.js', 'public', 'widget_js'],
         ['GET', '/widget/{slug}.json', 'public', 'widget_json'],
+        ['GET|POST', '/dashboard/settings/website', 'dashboard', 'dashboard/settings_website', ['perm' => 'settings.edit']],
+        ['GET|POST', '/dashboard/settings/translations', 'dashboard', 'dashboard/settings_translations', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/widget', 'dashboard', 'dashboard/settings_widget', ['perm' => 'settings.edit']],
     ];
 }
@@ -153,6 +155,10 @@ function dispatch(): array
 
 function handle_request(): void
 {
+    // Per-request state: language, display currency, analytics events, caches.
+    set_lang('en');
+    unset($GLOBALS['__display_cur'], $GLOBALS['__tr_cache'], $GLOBALS['__fx_rates']);
+    $GLOBALS['__analytics'] = [];
     $host = normalize_host((string)($_SERVER['HTTP_HOST'] ?? ''));
     $path = request_path();
     $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -164,11 +170,13 @@ function handle_request(): void
         if (!$p) abort(404, 'There is no booking site at this address.');
         if (preg_match('#^/media/logo/(\d+)$#', $path, $m) && (int)$m[1] === (int)$p['id']) { run_page('media_logo', ['id' => $m[1]]); return; }
         if (preg_match(route_regex('/media/photos/{pid}/{file}'), $path, $m) && (int)$m['pid'] === (int)$p['id']) { run_page('media_photo', ['pid' => $m['pid'], 'file' => $m['file']]); return; }
-        if (!preg_match('#^/(details|extras|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
+        if ($path === '/robots.txt') throw new Halt(200, robots_txt($p), ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
+        if (!preg_match('#^/(details|extras|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
         run_page('public/booking', ['property' => $p, 'base' => '', 'sub' => $m[1] ?? '']);
         return;
     }
 
+    if ($path === '/robots.txt') throw new Halt(200, robots_txt(null), ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
     if ($path === '/') {
         $u = current_user();
         redirect($u ? home_path_for($u) : '/login');
@@ -190,7 +198,7 @@ function handle_request(): void
     }
 
     // 3. booking.thedifferencedigital.com/{slug} → property's public booking page.
-    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]))) {
+    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]))) {
         run_page('public/booking', ['property' => $p, 'base' => '/' . $m[1], 'sub' => $m[2] ?? '']);
         return;
     }

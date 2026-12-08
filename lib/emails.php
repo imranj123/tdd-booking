@@ -22,16 +22,16 @@ function email_html(array $p, string $heading, string $intro, array $b, string $
     $c1 = h($p['primary_color'] ?: '#0E4A2F');
     $c2 = h($p['secondary_color'] ?: '#D4F26A');
     $rows = '';
-    foreach (['Reference' => $b['reference'], 'Guest' => $b['guest_name'], 'Check-in' => date('D j M Y', strtotime($b['check_in'])),
-        'Check-out' => date('D j M Y', strtotime($b['check_out'])), 'Total' => $b['currency'] . ' ' . number_format((float)$b['total'], 2),
-        'Paid' => $b['currency'] . ' ' . number_format((float)$b['amount_paid'], 2), 'Status' => booking_status_label($b)] as $k => $v) {
+    foreach ([t('Reference') => $b['reference'], t('Guest') => $b['guest_name'], t('Check-in') => ldate($b['check_in'], true),
+        t('Check-out') => ldate($b['check_out'], true), t('Total') => $b['currency'] . ' ' . number_format((float)$b['total'], 2),
+        t('Paid') => $b['currency'] . ' ' . number_format((float)$b['amount_paid'], 2), t('Status') => booking_status_label($b)] as $k => $v) {
         $rows .= '<tr><td style="padding:6px 0;color:#5b6b60">' . h($k) . '</td><td style="padding:6px 0;font-weight:700;text-align:right">' . h((string)$v) . '</td></tr>';
     }
     $pb = json_decode((string)($b['price_breakdown'] ?? ''), true) ?: [];
-    if ((float)($b['discount'] ?? 0) > 0) $rows .= '<tr><td style="padding:6px 0;color:#5b6b60">Discount' . (!empty($b['promo_code']) ? ' (' . h($b['promo_code']) . ')' : '') . '</td><td style="padding:6px 0;font-weight:700;text-align:right;color:#1d7a3e">−' . h($b['currency'] . ' ' . number_format((float)$b['discount'], 2)) . '</td></tr>';
+    if ((float)($b['discount'] ?? 0) > 0) $rows .= '<tr><td style="padding:6px 0;color:#5b6b60">' . h(t('Discount')) . '' . (!empty($b['promo_code']) ? ' (' . h($b['promo_code']) . ')' : '') . '</td><td style="padding:6px 0;font-weight:700;text-align:right;color:#1d7a3e">−' . h($b['currency'] . ' ' . number_format((float)$b['discount'], 2)) . '</td></tr>';
     foreach ($pb['addons'] ?? [] as $a) {
         $info = implode(', ', array_map(fn($k, $v) => "$k: $v", array_keys($a['info'] ?? []), array_values($a['info'] ?? [])));
-        $rows .= '<tr><td style="padding:6px 0;color:#5b6b60">Add-on: ' . h($a['name']) . ((int)$a['quantity'] > 1 && $a['pricing_type'] === 'per_item' ? ' × ' . (int)$a['quantity'] : '') . ($info !== '' ? '<br><small>' . h($info) . '</small>' : '') . '</td><td style="padding:6px 0;font-weight:700;text-align:right">' . h($b['currency'] . ' ' . number_format((float)$a['total'], 2)) . '</td></tr>';
+        $rows .= '<tr><td style="padding:6px 0;color:#5b6b60">' . h(t('Add-on')) . ': ' . h($a['name']) . ((int)$a['quantity'] > 1 && $a['pricing_type'] === 'per_item' ? ' × ' . (int)$a['quantity'] : '') . ($info !== '' ? '<br><small>' . h($info) . '</small>' : '') . '</td><td style="padding:6px 0;font-weight:700;text-align:right">' . h($b['currency'] . ' ' . number_format((float)$a['total'], 2)) . '</td></tr>';
     }
     $btn = $link ? '<p style="margin:24px 0 0"><a href="' . h($link) . '" style="background:' . $c2 . ';color:#10261a;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:800">' . h($linkText) . '</a></p>' : '';
     return '<div style="background:#F4F7F1;padding:24px;font-family:Arial,sans-serif;color:#10261a"><div style="max-width:560px;margin:auto;background:#fff;border-radius:18px;overflow:hidden">'
@@ -57,7 +57,7 @@ function send_queued_email(int $id): bool
     try {
         if ($e['attach_voucher'] && $e['booking_id']) {
             $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ?', [$e['booking_id'], $e['property_id']]);
-            $att[] = ['voucher-' . $b['reference'] . '.pdf', 'application/pdf', booking_voucher_pdf($b, booking_property($b))];
+            $att[] = ['voucher-' . $b['reference'] . '.pdf', 'application/pdf', voucher_pdf_localised($b, booking_property($b))];
         }
         if (!empty($e['attach_statement_id'])) {
             $st = row('SELECT * FROM statements WHERE id = ? AND property_id = ?', [$e['attach_statement_id'], $e['property_id']]);
@@ -90,10 +90,15 @@ function property_contact_email(array $p): ?string
 function queue_guest_email(array $b, string $template): void
 {
     if (!isset(GUEST_EMAILS[$template]) || !$b['guest_email']) return;
-    [$subject, $intro, $voucher] = GUEST_EMAILS[$template];
     $p = booking_property($b);
-    $html = email_html($p, $subject, $intro, $b, guest_url($p, '/manage/' . $b['manage_token']), 'View your booking');
-    queue_email($p, $b, $b['guest_email'], 'guest_' . $template, $subject . ' — ' . $b['reference'], $html, ['reply_to' => property_contact_email($p), 'voucher' => $voucher]);
+    // Guest emails go out in the language the guest booked in.
+    with_lang($b['lang'] ?? 'en', function () use ($b, $template, $p) {
+        [$subject, $intro, $voucher] = GUEST_EMAILS[$template];
+        $subject = t($subject);
+        $lq = ($b['lang'] ?? 'en') !== 'en' ? '?lang=' . $b['lang'] : '';
+        $html = email_html($p, $subject, t($intro), $b, guest_url($p, '/manage/' . $b['manage_token']) . $lq, t('View your booking'));
+        queue_email($p, $b, $b['guest_email'], 'guest_' . $template, $subject . ' — ' . $b['reference'], $html, ['reply_to' => property_contact_email($p), 'voucher' => $voucher]);
+    });
 }
 
 function queue_owner_email(array $b, string $template): void
@@ -102,7 +107,7 @@ function queue_owner_email(array $b, string $template): void
     $to = property_contact_email($p);
     if (!$to || !isset(OWNER_EMAILS[$template])) return;
     [$subject, $intro] = OWNER_EMAILS[$template];
-    $html = email_html($p, $subject, $intro, $b, app_url('/dashboard/bookings/' . $b['id']), 'Open booking');
+    $html = with_lang('en', fn() => email_html($p, $subject, $intro, $b, app_url('/dashboard/bookings/' . $b['id']), 'Open booking'));
     queue_email($p, $b, $to, 'owner_' . $template, $subject . ' — ' . $b['reference'], $html, ['reply_to' => $b['guest_email'] ?: null, 'from_name' => 'TDD Booking']);
 }
 
@@ -112,8 +117,8 @@ function queue_conflict_alerts(array $b, string $why): void
     $p = booking_property($b);
     $to = array_column(rows("SELECT DISTINCT u.email FROM users u LEFT JOIN property_users pu ON pu.user_id = u.id AND pu.property_id = ? AND pu.role = 'owner'
         WHERE u.is_super_admin = 1 OR pu.id IS NOT NULL", [$p['id']]), 'email');
-    $html = email_html($p, 'Payment conflict', $why . ' The guest has paid but the booking could not be confirmed automatically. Please contact the guest.', $b,
-        app_url('/dashboard/bookings/' . $b['id']), 'Open booking');
+    $html = with_lang('en', fn() => email_html($p, 'Payment conflict', $why . ' The guest has paid but the booking could not be confirmed automatically. Please contact the guest.', $b,
+        app_url('/dashboard/bookings/' . $b['id']), 'Open booking'));
     if ($c = property_contact_email($p)) $to[] = $c;
     foreach (array_unique(array_map('strtolower', $to)) as $email) queue_email($p, $b, $email, 'conflict_alert', 'Payment conflict — ' . $b['reference'], $html, ['from_name' => 'TDD Booking']);
 }

@@ -9,6 +9,8 @@ const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 const PHOTO_LARGE = 1600;
 const PHOTO_THUMB = 400;
 const PHOTO_MAX_PER_SET = 40;
+const PHOTO_LIMITS = ['room_type_photos' => 40, 'property_photos' => 80];
+function photo_limit(string $table): int { return PHOTO_LIMITS[$table] ?? PHOTO_MAX_PER_SET; }
 const PHOTO_TYPES = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
 
 function photo_url(int $propertyId, ?string $path): ?string
@@ -145,7 +147,7 @@ function handle_photo_post(string $table, int $propertyId, array $set): void
         $next = (int)val("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM `$table` WHERE property_id = ?$setWhere", [$propertyId, ...$setArgs]);
         $added = 0;
         foreach ($files as $f) {
-            if ($have + $added >= PHOTO_MAX_PER_SET) { flash('You can have up to ' . PHOTO_MAX_PER_SET . ' photos here.', 'warn'); break; }
+            if ($have + $added >= photo_limit($table)) { flash('You can have up to ' . photo_limit($table) . ' photos here.', 'warn'); break; }
             if ($err = photo_upload_error($f)) { flash($err, 'err'); continue; }
             try {
                 $stored = store_uploaded_photo($propertyId, $f);
@@ -154,7 +156,8 @@ function handle_photo_post(string $table, int $propertyId, array $set): void
                 continue;
             }
             $alt = mb_substr(trim((string)preg_replace('/[_-]+/', ' ', pathinfo((string)$f['name'], PATHINFO_FILENAME))), 0, 255);
-            insert($table, ['property_id' => $propertyId] + $set + $stored + ['alt' => $alt ?: null, 'sort_order' => $next++, 'created_at' => now()]);
+            $cat = isset(PHOTO_CATEGORIES[post('category')]) ? post('category') : null;
+            insert($table, ['property_id' => $propertyId] + $set + $stored + ['alt' => $alt ?: null, 'category' => $cat, 'sort_order' => $next++, 'created_at' => now()]);
             $added++;
         }
         if ($added) {
@@ -172,7 +175,8 @@ function handle_photo_post(string $table, int $propertyId, array $set): void
     $photo = row("SELECT * FROM `$table` WHERE id = ? AND property_id = ?$setWhere", [(int)post('photo_id'), $propertyId, ...$setArgs]);
     if (!$photo) abort(404);
     if ($do === 'photo_alt') {
-        q("UPDATE `$table` SET alt = ? WHERE id = ? AND property_id = ?", [mb_substr(post('alt'), 0, 255) ?: null, $photo['id'], $propertyId]);
+        $cat = isset(PHOTO_CATEGORIES[post('category')]) ? post('category') : null;
+        q("UPDATE `$table` SET alt = ?, category = ? WHERE id = ? AND property_id = ?", [mb_substr(post('alt'), 0, 255) ?: null, $cat, $photo['id'], $propertyId]);
         flash('Description saved.');
     } elseif ($do === 'photo_delete') {
         q("DELETE FROM `$table` WHERE id = ? AND property_id = ?", [$photo['id'], $propertyId]);
@@ -192,11 +196,13 @@ function handle_photo_post(string $table, int $propertyId, array $set): void
 function photo_manager(string $table, int $propertyId, array $photos, string $action, string $intro): void
 {
     ?>
-    <p class="muted small"><?= h($intro) ?> JPG, PNG or WebP up to 8 MB each. The first photo is the cover. Drag to reorder.</p>
-    <form method="post" action="<?= h($action) ?>" enctype="multipart/form-data" class="upload-row">
+    <?php $catOpts = function (?string $sel): string { $o = '<option value="">No category</option>'; foreach (PHOTO_CATEGORIES as $k => $l) $o .= '<option value="' . h($k) . '"' . ($sel === $k ? ' selected' : '') . '>' . h($l) . '</option>'; return $o; }; ?>
+    <p class="muted small"><?= h($intro) ?> JPG, PNG or WebP up to 8 MB each, up to <?= photo_limit($table) ?> photos. Large photos are resized and compressed for you. The first photo is the cover. Drag to reorder.</p>
+    <form method="post" action="<?= h($action) ?>" enctype="multipart/form-data" class="upload-row" data-bulk-upload>
       <?= csrf_field() ?><input type="hidden" name="do" value="photo_upload">
       <label class="sr-only" for="photos">Photos</label>
       <input type="file" id="photos" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple required>
+      <label class="sr-only" for="up_cat">Category</label><select id="up_cat" name="category"><?= $catOpts(null) ?></select>
       <button class="btn pri" type="submit">Upload</button>
     </form>
     <?php if (!$photos): ?>
@@ -210,6 +216,7 @@ function photo_manager(string $table, int $propertyId, array $photos, string $ac
           <form method="post" action="<?= h($action) ?>" class="photo-alt"><?= csrf_field() ?><input type="hidden" name="do" value="photo_alt"><input type="hidden" name="photo_id" value="<?= (int)$ph['id'] ?>">
             <label class="sr-only" for="alt<?= (int)$ph['id'] ?>">Description</label>
             <input type="text" id="alt<?= (int)$ph['id'] ?>" name="alt" value="<?= h($ph['alt'] ?? '') ?>" maxlength="255" placeholder="Describe the photo">
+            <label class="sr-only" for="cat<?= (int)$ph['id'] ?>">Category</label><select id="cat<?= (int)$ph['id'] ?>" name="category"><?= $catOpts($ph['category'] ?? null) ?></select>
             <button class="btn sm" type="submit">Save</button></form>
           <div class="photo-actions">
             <?php if ($i > 0): ?><form method="post" action="<?= h($action) ?>"><?= csrf_field() ?><input type="hidden" name="do" value="photo_cover"><input type="hidden" name="photo_id" value="<?= (int)$ph['id'] ?>"><button class="btn sm ghost" type="submit">Make cover</button></form><?php endif; ?>

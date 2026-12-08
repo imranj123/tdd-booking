@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 const ADDON_PRICING = ['per_booking' => 'Per booking', 'per_night' => 'Per night', 'per_guest' => 'Per guest', 'per_guest_night' => 'Per guest per night', 'per_item' => 'Per item (guest picks quantity)'];
 const ADDON_PRICE_SUFFIX = ['per_booking' => '', 'per_night' => ' / night', 'per_guest' => ' / guest', 'per_guest_night' => ' / guest / night', 'per_item' => ' each'];
+function addon_price_suffix(string $type): string { return ADDON_PRICE_SUFFIX[$type] === '' ? '' : ' ' . t(trim(ADDON_PRICE_SUFFIX[$type])); }
 
 function active_addons(int $pid): array
 {
@@ -67,11 +68,11 @@ function addons_price(array $p, string $in, string $out, int $guests, array $rtI
 function addon_unit_text(array $l, int $nights, int $guests): string
 {
     return match ($l['pricing_type']) {
-        'per_night' => $nights . ' night' . ($nights === 1 ? '' : 's'),
-        'per_guest' => $guests . ' guest' . ($guests === 1 ? '' : 's'),
-        'per_guest_night' => $guests . ' guests × ' . $nights . ' nights',
+        'per_night' => tn($nights, '{n} night', '{n} nights'),
+        'per_guest' => tn($guests, '{n} guest', '{n} guests'),
+        'per_guest_night' => tn($guests, '{n} guest', '{n} guests') . ' × ' . tn($nights, '{n} night', '{n} nights'),
         'per_item' => '× ' . (int)$l['quantity'],
-        default => 'per booking',
+        default => t('per booking'),
     };
 }
 

@@ -100,7 +100,7 @@ function create_hold(array $property, array $search, array $selection, array $gu
             'adults' => $search['adults'], 'children' => $search['children'] - (int)($search['infants_in_children'] ?? 0), 'infants' => $inf,
             'discount' => $price['discount'], 'addons_total' => $price['addons_total'], 'promo_code' => $promoCode, 'promotion_id' => $price['discounts'][0]['id'] ?? null,
             'guest_name' => $guest['name'], 'guest_email' => $guest['email'], 'guest_phone' => $guest['phone'],
-            'guest_country' => $guest['country'] ?? null, 'special_requests' => $guest['special_requests'] ?? null,
+            'guest_country' => $guest['country'] ?? null, 'lang' => $source === 'website' ? lang() : 'en', 'special_requests' => $guest['special_requests'] ?? null,
             'subtotal' => $price['subtotal'], 'service_charge' => $price['service_charge'], 'vat' => $price['vat'],
             'taxes' => from_cents(to_cents($price['service_charge']) + to_cents($price['vat'])),
             'total' => $price['total'], 'currency' => $price['currency'], 'deposit_due' => $price['deposit_due'], 'balance_due' => $price['balance_due'],

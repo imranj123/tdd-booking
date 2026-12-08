@@ -127,31 +127,43 @@ function price_breakdown_html(array $pb): string
     $o = '<table class="breakdown"><tbody>';
     foreach ($pb['rooms'] as $r) {
         $nights = count($r['nights']);
-        $o .= '<tr class="br-room"><th scope="row">' . h($r['name']) . '<small>' . (int)$r['adults'] . ' adult' . ($r['adults'] == 1 ? '' : 's')
-            . ($r['children'] ? ', ' . (int)$r['children'] . ' child' . ($r['children'] == 1 ? '' : 'ren') : '')
-            . (!empty($r['infants']) ? ', ' . (int)$r['infants'] . ' infant' . ($r['infants'] == 1 ? '' : 's') . ' (free)' : '') . ' · ' . $nights . ' night' . ($nights === 1 ? '' : 's') . '</small></th><td>' . $m($r['line_total']) . '</td></tr>';
+        $who = [tn((int)$r['adults'], '{n} adult', '{n} adults')];
+        if ($r['children']) $who[] = tn((int)$r['children'], '{n} child', '{n} children');
+        if (!empty($r['infants'])) $who[] = tn((int)$r['infants'], '{n} infant (free)', '{n} infants (free)');
+        $o .= '<tr class="br-room"><th scope="row">' . h($r['name']) . '<small>' . h(implode(', ', $who) . ' · ' . tn($nights, '{n} night', '{n} nights')) . '</small></th><td>' . $m($r['line_total']) . '</td></tr>';
         foreach ($r['nights'] as $d => $n) {
-            $o .= '<tr class="br-night"><th scope="row">' . h(date('D j M', strtotime($d))) . ($n['season'] ? ' · ' . h($n['season']) : '') . ($n['weekend'] ? ' · weekend' : '') . '</th><td>' . $m($n['rate']) . '</td></tr>';
+            $o .= '<tr class="br-night"><th scope="row">' . h(ldate($d)) . ($n['season'] ? ' · ' . h($n['season']) : '') . ($n['weekend'] ? ' · ' . h(t('weekend')) : '') . '</th><td>' . $m($n['rate']) . '</td></tr>';
         }
         $adultT = $r['extra_adults_total'] ?? from_cents(to_cents($r['extra_adult_rate']) * $r['extra_adults'] * $nights);
         $childT = $r['extra_children_total'] ?? from_cents(to_cents($r['extra_child_rate']) * $r['extra_children'] * $nights);
-        if ($r['extra_adults'] && (float)$adultT > 0) $o .= '<tr class="br-night"><th scope="row">Extra adult × ' . (int)$r['extra_adults'] . ' × ' . $nights . ' nights</th><td>' . $m($adultT) . '</td></tr>';
-        if ($r['extra_children'] && (float)$childT > 0) $o .= '<tr class="br-night"><th scope="row">Extra child × ' . (int)$r['extra_children'] . ' × ' . $nights . ' nights</th><td>' . $m($childT) . '</td></tr>';
-        if (!empty($r['extra_beds'])) $o .= '<tr class="br-night"><th scope="row">Extra bed × ' . (int)$r['extra_beds'] . ' × ' . $nights . ' nights</th><td>' . $m($r['extra_beds_total']) . '</td></tr>';
+        $x = fn(string $what, int $k) => h(t($what) . ' × ' . $k . ' × ' . tn($nights, '{n} night', '{n} nights'));
+        if ($r['extra_adults'] && (float)$adultT > 0) $o .= '<tr class="br-night"><th scope="row">' . $x('Extra adult', (int)$r['extra_adults']) . '</th><td>' . $m($adultT) . '</td></tr>';
+        if ($r['extra_children'] && (float)$childT > 0) $o .= '<tr class="br-night"><th scope="row">' . $x('Extra child', (int)$r['extra_children']) . '</th><td>' . $m($childT) . '</td></tr>';
+        if (!empty($r['extra_beds'])) $o .= '<tr class="br-night"><th scope="row">' . $x('Extra bed', (int)$r['extra_beds']) . '</th><td>' . $m($r['extra_beds_total']) . '</td></tr>';
     }
-    foreach ($pb['discounts'] ?? [] as $d) $o .= '<tr class="br-discount"><th scope="row">' . h($d['name']) . ($d['code'] ? ' <small>code ' . h($d['code']) . '</small>' : '') . '</th><td>−' . $m($d['amount']) . '</td></tr>';
+    foreach ($pb['discounts'] ?? [] as $d) $o .= '<tr class="br-discount"><th scope="row">' . h($d['name']) . ($d['code'] ? ' <small>' . h(t('code {code}', ['code' => $d['code']])) . '</small>' : '') . '</th><td>−' . $m($d['amount']) . '</td></tr>';
     foreach ($pb['addons'] ?? [] as $a) {
-        $o .= '<tr class="br-addon"><th scope="row">' . h($a['name']) . '<small>' . h(addon_unit_text($a, (int)$pb['nights'], (int)($pb['guests'] ?? 0))) . (empty($a['taxable']) ? ' · no tax' : '') . '</small></th><td>' . $m($a['total']) . '</td></tr>';
+        $o .= '<tr class="br-addon"><th scope="row">' . h($a['name']) . '<small>' . h(addon_unit_text($a, (int)$pb['nights'], (int)($pb['guests'] ?? 0))) . (empty($a['taxable']) ? ' · ' . h(t('no tax')) : '') . '</small></th><td>' . $m($a['total']) . '</td></tr>';
     }
-    $o .= '<tr class="br-sub"><th scope="row">Subtotal</th><td>' . $m($pb['subtotal']) . '</td></tr>';
-    if (to_cents($pb['service_charge'])) $o .= '<tr><th scope="row">Service charge ' . h(pct($pb['service_charge_percent'])) . '</th><td>' . $m($pb['service_charge']) . '</td></tr>';
-    if (to_cents($pb['vat'])) $o .= '<tr><th scope="row">VAT ' . h(pct($pb['vat_percent'])) . '</th><td>' . $m($pb['vat']) . '</td></tr>';
-    $o .= '<tr class="br-total"><th scope="row">Total</th><td>' . $m($pb['total']) . '</td></tr>';
+    $o .= '<tr class="br-sub"><th scope="row">' . h(t('Subtotal')) . '</th><td>' . $m($pb['subtotal']) . '</td></tr>';
+    if (to_cents($pb['service_charge'])) $o .= '<tr><th scope="row">' . h(t('Service charge')) . ' ' . h(pct($pb['service_charge_percent'])) . '</th><td>' . $m($pb['service_charge']) . '</td></tr>';
+    if (to_cents($pb['vat'])) $o .= '<tr><th scope="row">' . h(t('VAT')) . ' ' . h(pct($pb['vat_percent'])) . '</th><td>' . $m($pb['vat']) . '</td></tr>';
+    $o .= '<tr class="br-total"><th scope="row">' . h(t('Total')) . '</th><td>' . $m($pb['total']) . approx_html($pb['total'], $cur) . '</td></tr>';
     if ($pb['deposit_type'] !== 'full') {
-        $o .= '<tr class="br-due"><th scope="row">' . ($pb['deposit_type'] === 'none' ? 'Due now' : 'Deposit due now (' . h(pct($pb['deposit_percent'])) . ')') . '</th><td>' . $m($pb['deposit_due']) . '</td></tr>';
-        $o .= '<tr><th scope="row">Balance at the property</th><td>' . $m($pb['balance_due']) . '</td></tr>';
+        $o .= '<tr class="br-due"><th scope="row">' . h($pb['deposit_type'] === 'none' ? t('Due now') : t('Deposit due now ({pct})', ['pct' => pct($pb['deposit_percent'])])) . '</th><td>' . $m($pb['deposit_due']) . '</td></tr>';
+        $o .= '<tr><th scope="row">' . h(t('Balance at the property')) . '</th><td>' . $m($pb['balance_due']) . '</td></tr>';
     } else {
-        $o .= '<tr class="br-due"><th scope="row">Due now</th><td>' . $m($pb['deposit_due']) . '</td></tr>';
+        $o .= '<tr class="br-due"><th scope="row">' . h(t('Due now')) . '</th><td>' . $m($pb['deposit_due']) . '</td></tr>';
+    }
+    if (($GLOBALS['__display_cur'] ?? $cur) !== $cur && fx_rate($cur, $GLOBALS['__display_cur'])) {
+        $o .= '<tr class="br-fx"><td colspan="2">' . h(t('Converted prices are approximate. You\'ll be charged {amount}.', ['amount' => money($pb['total'], $cur)])) . '</td></tr>';
     }
     return $o . '</tbody></table>';
+}
+
+// Short localised date: "Mi 20 Jan" (+ year).
+function ldate(string $d, bool $year = false): string
+{
+    $ts = strtotime($d);
+    return t(date('D', $ts)) . ' ' . date('j', $ts) . ' ' . t(date('M', $ts)) . ($year ? ' ' . date('Y', $ts) : '');
 }

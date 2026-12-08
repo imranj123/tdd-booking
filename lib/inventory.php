@@ -26,6 +26,9 @@ function room_type_defs(): array
         'extra_child_rate' => ['label' => 'Extra child per night', 'type' => 'decimal', 'min' => 0, 'max' => 99999999],
         'extra_bed_max' => ['label' => 'Extra beds allowed', 'type' => 'int', 'min' => 0, 'max' => 10, 'default' => 0],
         'extra_bed_rate' => ['label' => 'Extra bed per night', 'type' => 'decimal', 'min' => 0, 'max' => 99999999],
+        'video_url' => ['label' => 'Video (YouTube or Vimeo link)', 'maxlen' => 255, 'placeholder' => 'https://youtu.be/…'],
+        'seo_title' => ['label' => 'Page title for Google', 'maxlen' => 160, 'help' => 'Leave empty for "Room name · Property name".'],
+        'seo_description' => ['label' => 'Description for Google', 'type' => 'textarea', 'rows' => 2, 'maxlen' => 300, 'help' => 'About 150 characters. Leave empty to use the room description.'],
     ];
 }
 
@@ -47,6 +50,7 @@ function validate_room_type(int $propertyId, array $in, ?int $id = null): array
     if (!isset($errors['base_occupancy']) && is_int($data['base_occupancy']) && is_int($data['max_occupancy']) && $data['base_occupancy'] > $data['max_occupancy']) {
         $errors['base_occupancy'] = 'Keep this at or below the max guests.';
     }
+    if (!isset($errors['video_url']) && $data['video_url'] && !video_embed_url($data['video_url'])) $errors['video_url'] = 'Paste a YouTube or Vimeo link.';
     if (!isset($errors['slug']) && $data['slug'] && val('SELECT id FROM room_types WHERE property_id = ? AND slug = ? AND id <> ?', [$propertyId, $data['slug'], $id ?? 0])) {
         $errors['slug'] = 'Another room type already uses this slug.';
     }

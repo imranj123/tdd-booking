@@ -231,5 +231,6 @@ function run_daily_jobs(): string
 {
     $s = stats_rebuild_all();
     $n = generate_all_statements();
-    return "stats rebuilt for $s properties; statements drafted/refreshed: $n";
+    $fx = refresh_exchange_rates();
+    return "stats rebuilt for $s properties; statements drafted/refreshed: $n; exchange rates updated: $fx";
 }

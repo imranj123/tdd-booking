@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // Embeddable booking widget:
 //   <script src="https://booking.thedifferencedigital.com/widget.js" data-property="serendib-hills" async></script>
-// Options: data-mode="inline" (search bar, default) or "button"; data-label="Book now"; data-target="_blank".
+// Options: data-lang="de" (default: the page's <html lang>), data-mode="inline" (search bar, default) or "button"; data-label="Book now"; data-target="_blank".
 $origin = app_url();
 $js = <<<'JS'
 (function () {
@@ -21,7 +21,8 @@ $js = <<<'JS'
     host.className = 'tdd-booking-widget';
     s.parentNode.insertBefore(host, s.nextSibling);
     var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
-    fetch(ORIGIN + '/widget/' + slug + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
+    var lang = (s.getAttribute('data-lang') || document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
+    fetch(ORIGIN + '/widget/' + slug + '.json?lang=' + encodeURIComponent(lang)).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
       if (!p) return;
       var css = ':host{all:initial}*{box-sizing:border-box;font-family:"Plus Jakarta Sans",system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
         '.w{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:12px;border-radius:22px;background:#fff;box-shadow:0 10px 30px rgba(14,74,47,.14);border:1px solid #E3EADC}' +
@@ -31,19 +32,22 @@ $js = <<<'JS'
       var style = '<style>' + css + '</style>';
       if (mode === 'button') {
         root.innerHTML = style + '<a class="b" target="' + target + '" rel="noopener"></a>';
-        var a = root.querySelector('a'); a.href = p.url; a.textContent = s.getAttribute('data-label') || 'Book now';
+        var a = root.querySelector('a'); a.href = p.url + (p.lang !== 'en' ? '?lang=' + p.lang : ''); a.textContent = s.getAttribute('data-label') || p.labels.book;
         return;
       }
       var opt = function (from, to, sel) { var o = ''; for (var i = from; i <= to; i++) o += '<option' + (i === sel ? ' selected' : '') + '>' + i + '</option>'; return o; };
       root.innerHTML = style + '<form class="w" target="' + target + '">' +
-        '<label>Check-in<input type="date" name="check_in" required min="' + p.today + '"></label>' +
-        '<label>Check-out<input type="date" name="check_out" required min="' + p.today + '"></label>' +
-        '<label class="s">Adults<select name="adults">' + opt(1, 20, 2) + '</select></label>' +
-        '<label class="s">Children<select name="children">' + opt(0, 10, 0) + '</select></label>' +
-        '<button type="submit"></button></form>';
+        '<label><span></span><input type="date" name="check_in" required min="' + p.today + '"></label>' +
+        '<label><span></span><input type="date" name="check_out" required min="' + p.today + '"></label>' +
+        '<label class="s"><span></span><select name="adults">' + opt(1, 20, 2) + '</select></label>' +
+        '<label class="s"><span></span><select name="children">' + opt(0, 10, 0) + '</select></label>' +
+        '<input type="hidden" name="lang"><button type="submit"></button></form>';
       var f = root.querySelector('form');
+      var spans = f.querySelectorAll('label > span');
+      [p.labels.check_in, p.labels.check_out, p.labels.adults, p.labels.children].forEach(function (t, i) { spans[i].textContent = t; });
+      if (p.lang !== 'en') f.lang.value = p.lang; else f.lang.remove();
       f.action = p.url;
-      f.querySelector('button').textContent = s.getAttribute('data-label') || 'Check availability';
+      f.querySelector('button').textContent = s.getAttribute('data-label') || p.labels.search;
       f.check_in.addEventListener('change', function () {
         if (!f.check_in.value) return;
         var d = new Date(f.check_in.value + 'T00:00:00'); d.setDate(d.getDate() + 1);

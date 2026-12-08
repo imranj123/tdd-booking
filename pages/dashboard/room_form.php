@@ -143,6 +143,7 @@ if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighte
   <div class="grid-2">
     <?= fields($defs, ['extra_bed_max', 'extra_bed_rate'], $values, $errors) ?>
   </div>
+  <?= fields($defs, ['video_url', 'seo_title', 'seo_description'], $values, $errors) ?>
   </fieldset>
   <?php if ($edit): ?><div class="form-actions"><button class="btn pri" type="submit"><?= $rt ? 'Save' : 'Add room type' ?></button></div><?php endif; ?>
 </form>

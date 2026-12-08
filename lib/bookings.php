@@ -12,8 +12,8 @@ const BOOKING_SOURCES = ['website' => 'Website', 'manual' => 'Manual', 'ota' => 
 
 function booking_status_label(array $b): string
 {
-    if ($b['status'] === 'pending' && !empty($b['awaiting_approval'])) return 'Awaiting approval';
-    return BOOKING_STATUS_LABELS[$b['status']] ?? ucfirst((string)$b['status']);
+    if ($b['status'] === 'pending' && !empty($b['awaiting_approval'])) return t('Awaiting approval');
+    return t(BOOKING_STATUS_LABELS[$b['status']] ?? ucfirst((string)$b['status']));
 }
 
 function booking_status_badge(array $b): string

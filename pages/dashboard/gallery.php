@@ -12,6 +12,7 @@ $photos = scoped_rows('property_photos', '1 = 1', [], 'sort_order, id');
 layout_start('Property photos', ['zone' => 'dashboard', 'active' => '/dashboard/rooms']);
 page_head('Property photos', 'Photos of the whole property: outside, views, pool, common areas.', '<a class="btn ghost" href="/dashboard/rooms">All rooms</a>');
 ?>
+<p class="muted small">Photo storage used by this property: <b><?= h(human_bytes(property_storage_bytes($pid))) ?></b></p>
 <section class="card">
   <?php if (can('inventory.edit')): photo_manager('property_photos', $pid, $photos, '/dashboard/rooms/gallery', 'These appear at the top of your booking page.');
   else: ?>

@@ -113,7 +113,7 @@ function booking_voucher_pdf(array $booking, array $property): string
     $pdf->rect(0, 118, TinyPdf::W, 5, $accent);
     $pdf->text(40, 52, $property['name'], 22, true, $ink);
     $pdf->text(40, 76, trim(implode(', ', array_filter([$property['address'], $property['city'], $property['country']]))), 10, false, $ink);
-    $pdf->text(40, 98, 'BOOKING VOUCHER', 10, true, $ink);
+    $pdf->text(40, 98, t('BOOKING VOUCHER'), 10, true, $ink);
     $label = booking_status_label($booking);
     $pdf->text(TinyPdf::W - 40 - TinyPdf::width($booking['reference'], 20, true), 58, $booking['reference'], 20, true, $ink);
     $pdf->text(TinyPdf::W - 40 - TinyPdf::width($label, 11, true), 80, $label, 11, true, $ink);
@@ -124,14 +124,14 @@ function booking_voucher_pdf(array $booking, array $property): string
         foreach (TinyPdf::wrap($v, 11, 360) as $i => $line) { $pdf->text(170, $y + $i * 15, $line, 11); }
         $y += 15 * max(1, count(TinyPdf::wrap($v, 11, 360))) + 8;
     };
-    $row('GUEST', $booking['guest_name'] . ' · ' . $booking['guest_email'] . ' · ' . $booking['guest_phone']);
-    $row('CHECK-IN', date('l j F Y', strtotime($booking['check_in'])) . ', from ' . substr((string)$property['check_in_time'], 0, 5));
-    $row('CHECK-OUT', date('l j F Y', strtotime($booking['check_out'])) . ', by ' . substr((string)$property['check_out_time'], 0, 5));
-    $row('STAY', $booking['nights'] . ' night' . ($booking['nights'] == 1 ? '' : 's') . ' · ' . $booking['adults'] . ' adults' . ($booking['children'] ? ', ' . $booking['children'] . ' children' : ''));
+    $row(t('GUEST'), $booking['guest_name'] . ' · ' . $booking['guest_email'] . ' · ' . $booking['guest_phone']);
+    $row(t('CHECK-IN'), ldate($booking['check_in'], true) . ', ' . t('from') . ' ' . substr((string)$property['check_in_time'], 0, 5));
+    $row(t('CHECK-OUT'), ldate($booking['check_out'], true) . ', ' . t('by') . ' ' . substr((string)$property['check_out_time'], 0, 5));
+    $row(t('STAY'), tn((int)$booking['nights'], '{n} night', '{n} nights') . ' · ' . tn((int)$booking['adults'], '{n} adult', '{n} adults') . ($booking['children'] ? ', ' . tn((int)$booking['children'], '{n} child', '{n} children') : ''));
     $rooms = rows('SELECT rt.name, u.name AS unit FROM booking_rooms br JOIN room_types rt ON rt.id = br.room_type_id AND rt.property_id = br.property_id
                    LEFT JOIN units u ON u.id = br.unit_id AND u.property_id = br.property_id WHERE br.property_id = ? AND br.booking_id = ?', [$booking['property_id'], $booking['id']]);
-    $row('ROOMS', implode(', ', array_map(fn($r) => $r['name'], $rooms)) ?: '-');
-    if ($booking['special_requests']) $row('REQUESTS', (string)$booking['special_requests']);
+    $row(t('ROOMS'), implode(', ', array_map(fn($r) => $r['name'], $rooms)) ?: '-');
+    if ($booking['special_requests']) $row(t('REQUESTS'), (string)$booking['special_requests']);
 
     $y += 6;
     $pdf->line(40, $y, TinyPdf::W - 40, $y, '#CCCCCC');
@@ -142,28 +142,35 @@ function booking_voucher_pdf(array $booking, array $property): string
         $pdf->text(TinyPdf::W - 40 - TinyPdf::width($v, $bold ? 12 : 10.5, $bold), $y, $v, $bold ? 12 : 10.5, $bold);
         $y += $bold ? 20 : 17;
     };
-    foreach ($pb['rooms'] ?? [] as $r) $line($r['name'] . ' (' . count($r['nights']) . ' nights)', $money($r['line_total']));
-    foreach ($pb['discounts'] ?? [] as $d) $line('Discount: ' . $d['name'], '-' . $money($d['amount']));
+    foreach ($pb['rooms'] ?? [] as $r) $line($r['name'] . ' (' . tn(count($r['nights']), '{n} night', '{n} nights') . ')', $money($r['line_total']));
+    foreach ($pb['discounts'] ?? [] as $d) $line(t('Discount') . ': ' . $d['name'], '-' . $money($d['amount']));
     foreach ($pb['addons'] ?? [] as $a) {
-        $line('Add-on: ' . $a['name'] . ($a['pricing_type'] === 'per_item' && (int)$a['quantity'] > 1 ? ' x ' . (int)$a['quantity'] : ''), $money($a['total']));
+        $line(t('Add-on') . ': ' . $a['name'] . ($a['pricing_type'] === 'per_item' && (int)$a['quantity'] > 1 ? ' x ' . (int)$a['quantity'] : ''), $money($a['total']));
         foreach ($a['info'] ?? [] as $k => $v) if ((string)$v !== '') { $pdf->text(52, $y - 4, $k . ': ' . $v, 8.5, false, '#6B7C70'); $y += 11; }
     }
-    if ($booking['override_reason']) $line('Price agreed with the property', '');
-    $line('Subtotal', $money($booking['subtotal']));
-    if ((float)$booking['service_charge']) $line('Service charge', $money($booking['service_charge']));
-    if ((float)$booking['vat']) $line('VAT', $money($booking['vat']));
-    $line('Total', $money($booking['total']), true);
-    $line('Paid', $money($booking['amount_paid']));
-    $line('Balance due at the property', $money(from_cents(max(0, to_cents($booking['total']) - to_cents($booking['amount_paid'])))), true);
+    if ($booking['override_reason']) $line(t('Price agreed with the property'), '');
+    $line(t('Subtotal'), $money($booking['subtotal']));
+    if ((float)$booking['service_charge']) $line(t('Service charge'), $money($booking['service_charge']));
+    if ((float)$booking['vat']) $line(t('VAT'), $money($booking['vat']));
+    $line(t('Total'), $money($booking['total']), true);
+    $line(t('Paid'), $money($booking['amount_paid']));
+    $line(t('Balance due at the property'), $money(from_cents(max(0, to_cents($booking['total']) - to_cents($booking['amount_paid'])))), true);
 
     $y += 14;
-    foreach ([['Cancellation policy', (string)$property['cancellation_policy']], ['Contact', trim(implode(' · ', array_filter([$property['phone'], $property['whatsapp'] && $property['whatsapp'] !== $property['phone'] ? 'WhatsApp ' . $property['whatsapp'] : null, $property['email']])))]] as [$k, $v]) {
+    foreach ([[t('Cancellation policy'), (string)tr((int)$property['id'], 'property', (int)$property['id'], 'cancellation_policy', $property['cancellation_policy'])], [t('Contact'), trim(implode(' · ', array_filter([$property['phone'], $property['whatsapp'] && $property['whatsapp'] !== $property['phone'] ? 'WhatsApp ' . $property['whatsapp'] : null, $property['email']])))]] as [$k, $v]) {
         if ($v === '') continue;
         $pdf->text(40, $y, $k, 10, true, $brand === '#FFFFFF' ? '#0E4A2F' : $brand);
         $y += 15;
         foreach (TinyPdf::wrap($v, 9.5, TinyPdf::W - 80) as $l) { if ($y > 800) break; $pdf->text(40, $y, $l, 9.5, false, '#333333'); $y += 13; }
         $y += 10;
     }
-    $pdf->text(40, 822, 'Booked online with ' . $property['name'] . ' · powered by The Difference Digital', 8, false, '#888888');
+    $pdf->text(40, 822, t('Booked online with {name}', ['name' => $property['name']]) . ' · powered by The Difference Digital', 8, false, '#888888');
     return $pdf->output();
+}
+
+// The voucher in the guest's language where the PDF font can show it (Latin scripts); Russian and Chinese get English.
+function voucher_pdf_localised(array $b, array $p): string
+{
+    $l = in_array($b['lang'] ?? 'en', ['de', 'fr'], true) ? $b['lang'] : 'en';
+    return with_lang($l, fn() => booking_voucher_pdf($b, $p));
 }

@@ -11,6 +11,9 @@ function reset_state(): void
     $_COOKIE = [];
     $GLOBALS['__ctx'] = [];
     $GLOBALS['__mail'] = [];
+    unset($GLOBALS['__tr_cache'], $GLOBALS['__fx_rates'], $GLOBALS['__display_cur'], $GLOBALS['__http_fake']);
+    $GLOBALS['__analytics'] = [];
+    set_lang('en');
 }
 
 /* ---------- Factories ---------- */

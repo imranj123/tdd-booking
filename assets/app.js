@@ -162,4 +162,68 @@
       }).catch(function () { if (++tries < 60) setTimeout(tick, 5000); });
     })();
   });
+
+  // Gallery filter chips (data-filter) on the guest landing page.
+  document.querySelectorAll('.gal-filter').forEach(function (bar) {
+    var grid = bar.parentElement.querySelector('.gal-grid');
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-filter]'); if (!b || !grid) return;
+      bar.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c === b); });
+      var f = b.getAttribute('data-filter');
+      grid.querySelectorAll('a').forEach(function (a) { a.hidden = !!f && a.getAttribute('data-cat') !== f; });
+    });
+  });
+
+  // Full-screen lightbox with keyboard and swipe. Links: a[data-lightbox] inside [data-gallery].
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-lightbox]'); if (!a) return;
+    e.preventDefault();
+    var g = a.closest('[data-gallery]') || document;
+    var list = Array.prototype.filter.call(g.querySelectorAll('a[data-lightbox]'), function (x) { return !x.hidden; });
+    var i = list.indexOf(a), back = document.activeElement;
+    var box = document.createElement('div');
+    box.className = 'lb'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = '<img alt=""><button class="lb-x" aria-label="Close">×</button><button class="lb-p" aria-label="Previous">‹</button><button class="lb-n" aria-label="Next">›</button><span class="lb-c"></span>';
+    var img = box.querySelector('img'), c = box.querySelector('.lb-c');
+    var show = function (k) { i = (k + list.length) % list.length; img.src = list[i].href; var t = list[i].querySelector('img'); img.alt = t ? t.alt : ''; c.textContent = (i + 1) + ' / ' + list.length; };
+    var close = function () { document.removeEventListener('keydown', key); box.remove(); document.body.style.overflow = ''; if (back) back.focus(); };
+    var key = function (ev) { if (ev.key === 'Escape') close(); if (ev.key === 'ArrowLeft') show(i - 1); if (ev.key === 'ArrowRight') show(i + 1); };
+    box.querySelector('.lb-x').onclick = close;
+    box.querySelector('.lb-p').onclick = function () { show(i - 1); };
+    box.querySelector('.lb-n').onclick = function () { show(i + 1); };
+    box.addEventListener('click', function (ev) { if (ev.target === box) close(); });
+    var x0 = null;
+    box.addEventListener('touchstart', function (ev) { x0 = ev.touches[0].clientX; }, { passive: true });
+    box.addEventListener('touchend', function (ev) { if (x0 === null) return; var dx = ev.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) show(dx > 0 ? i - 1 : i + 1); x0 = null; });
+    document.addEventListener('keydown', key);
+    document.body.appendChild(box); document.body.style.overflow = 'hidden';
+    show(i); box.querySelector('.lb-x').focus();
+  });
+
+  // Bulk photo upload with progress: sends one file at a time, then reloads.
+  document.querySelectorAll('form[data-bulk-upload]').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      var input = f.querySelector('input[type=file]');
+      if (!window.FormData || !window.XMLHttpRequest || !input.files.length) return;
+      e.preventDefault();
+      var files = Array.prototype.slice.call(input.files), done = 0;
+      var bar = document.createElement('div'); bar.className = 'upload-progress'; bar.innerHTML = '<span></span>';
+      var txt = document.createElement('p'); txt.className = 'muted small';
+      f.appendChild(bar); f.appendChild(txt);
+      f.querySelector('button').disabled = true;
+      var next = function () {
+        if (done >= files.length) { window.location.reload(); return; }
+        var fd = new FormData();
+        fd.append('_token', f.querySelector('[name=_token]').value); fd.append('do', 'photo_upload'); fd.append('photos[]', files[done]);
+        var cat = f.querySelector('[name=category]'); if (cat) fd.append('category', cat.value);
+        var x = new XMLHttpRequest();
+        x.open('POST', f.action);
+        x.upload.onprogress = function (ev) { if (ev.lengthComputable) bar.firstChild.style.width = ((done + ev.loaded / ev.total) / files.length * 100) + '%'; };
+        x.onloadend = function () { done++; txt.textContent = done + ' / ' + files.length; bar.firstChild.style.width = (done / files.length * 100) + '%'; next(); };
+        x.send(fd);
+      };
+      txt.textContent = '0 / ' + files.length;
+      next();
+    });
+  });
 })();
