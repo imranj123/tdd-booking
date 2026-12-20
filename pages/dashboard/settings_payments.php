@@ -70,12 +70,17 @@ $enabled = enabled_gateway_names($gateways);
         <?= field("config[$fk]", ['id' => "$key-$fk", 'label' => $f['label'], 'type' => $f['type'] ?? 'text', 'required' => false, 'help' => $f['help'] ?? null, 'maxlen' => $f['maxlen'] ?? 255] + (empty($f['required']) ? [] : ['placeholder' => 'Required to switch on']), $cfg[$fk] ?? null, $err) ?>
       <?php endif; endforeach; ?>
       </div>
+      <?php if (!empty($g['webhook'])): ?>
+        <div class="field"><label for="<?= h("$key-webhook") ?>">Webhook address</label>
+          <div class="copy-row"><input type="text" id="<?= h("$key-webhook") ?>" value="<?= h(app_url(str_replace('{property}', (string)$pid, $g['webhook']))) ?>" readonly><button type="button" class="btn sm" data-copy>Copy</button></div>
+          <small class="help"><?= h($g['webhook_help']) ?></small></div>
+      <?php endif; ?>
       <?php if ($g['modes']): ?>
         <?= field('mode', ['id' => "$key-mode", 'label' => 'Mode', 'type' => 'select', 'options' => ['sandbox' => 'Test (sandbox) — no real money', 'live' => 'Live — real payments'], 'required' => true], $mode, $openGateway === $key ? ($errors['mode'] ?? null) : null) ?>
       <?php endif; ?>
       <?= field('is_enabled', ['id' => "$key-enabled", 'label' => 'Offer ' . $g['name'] . ' to guests', 'type' => 'checkbox'], $on ? '1' : '0') ?>
       <?php if ($saved): ?><div class="field check"><label><input type="checkbox" name="clear_secrets" value="1"> Delete the saved secret keys</label></div><?php endif; ?>
-      <p class="muted small"><?= !empty($g['manual']) ? 'Shown to guests with their booking reference.' : 'Secret keys are stored encrypted. Nobody can read them back, including TDD staff. Online checkout arrives in a later update.' ?></p>
+      <p class="muted small"><?= !empty($g['manual']) ? 'Shown to guests with their booking reference.' : 'Secret keys are stored encrypted. Nobody can read them back, including TDD staff.' . (empty($g['checkout']) ? ' Online checkout arrives in a later update.' : '') ?></p>
       <div class="form-actions"><button class="btn pri" type="submit">Save <?= h($g['name']) ?></button></div>
     </form>
   </details>

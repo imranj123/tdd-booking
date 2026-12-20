@@ -6,7 +6,7 @@ Properties can also use their own domain (book.clientsite.com → CNAME to the p
 
 ## Money
 - Guest payments go to each property's **own** gateway accounts. TDD never holds guest money.
-- A property can connect several gateways (`property_payment_gateways`, one row per provider): PayHere, WebXPay,
+- A property can connect several gateways (`property_payment_gateways`, one row per provider): PayHere, payments.lk, WebXPay,
   Genie Business, Stripe, PayPal and manual bank transfer. The list and each gateway's fields live in
   `PAYMENT_GATEWAYS` (lib/payments.php). Guests pick from the enabled ones at checkout.
 - TDD bills properties by monthly fee, commission or both (undecided). Every booking must record its value
@@ -84,13 +84,18 @@ Theme for every screen, including the future guest booking pages:
 - Embed widget: `/widget.js` + `/widget/{slug}.json`; snippet under Settings → Website widget.
 
 ## Payments, emails and bookings (Session 4)
-- Gateways: `lib/gateways.php` (`PaymentGateway`: createCheckout / verifyNotification / getStatus). Checkout today: PayHere,
+- Gateways: `lib/gateways.php` (`PaymentGateway`: createCheckout / verifyNotification / getStatus). Checkout today: PayHere, payments.lk,
   pay at property, bank transfer (`'checkout' => true` in `PAYMENT_GATEWAYS`). `checkout_gateways()` = what the guest can pick;
   none → the review page shows the "Contact property" block.
 - PayHere: hash and md5sig are built server-side only. `/payments/payhere/notify` (zone `webhook`, no CSRF) →
   `process_payhere_notification()`: md5sig with the property's own secret, idempotent on (provider, payment_id), raw payload kept
   (without md5sig), amount + currency checked. Late or mismatched payments become `payment_conflict` and alert owners + super admins.
   The return page only polls `/status/{token}`; it never confirms. `/cancel/{token}` releases the hold.
+- payments.lk: `PaymentsLkGateway` makes a hosted checkout over the API (key + signing secret per property, key must match the mode).
+  Webhook `/payments/payments-lk/{property id}/notify` → `process_payments_lk_event()`: HMAC over the raw body, 5-minute tolerance, mode and
+  property checked; unknown references are acknowledged (the account may have other sales). A decline does NOT release the hold: the guest can
+  retry and the same payment id can still succeed. The return page also reads the checkout from the API if the webhook is late.
+  Both gateways end in `apply_gateway_payment()`. Refunds are still by hand.
 - Booking life cycle lives in `lib/bookings.php` (`confirm_booking`, `choose_manual_payment`, `cancel_booking`, `release_booking`,
   `record_payment`, `create_manual_booking`). Confirming re-checks the units under a property lock.
 - Pay at property: auto-confirm if `properties.auto_confirm_pay_at_property`, else `awaiting_approval` with non-expiring hold rows.

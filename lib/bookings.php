@@ -198,19 +198,30 @@ function process_payhere_notification(array $post): array
         log_activity('payment.invalid_notification', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $ref, 'error' => $v['error']]]);
         return [400, 'Invalid notification'];
     }
+    return apply_gateway_payment($b, $p, 'payhere', $v, $raw, is_string($post['method'] ?? null) ? mb_substr($post['method'], 0, 30) : null);
+}
+
+/**
+ * Records an already VERIFIED gateway payment and moves the booking. $v = a gateway's verifyNotification() result.
+ * $retryable: a failed payment may still succeed later under the same payment id. Returns [http_status, text].
+ */
+function apply_gateway_payment(array $b, array $p, string $provider, array $v, string $raw, ?string $method, bool $retryable = false): array
+{
+    $ref = $b['reference'];
     $pid = $v['payment_id'] !== '' ? $v['payment_id'] : null;
 
-    // Idempotency: one row per PayHere payment_id; a final status is processed once only.
-    $existing = $pid ? row("SELECT * FROM payments WHERE provider = 'payhere' AND provider_payment_id = ?", [$pid]) : null;
-    if ($existing && in_array($existing['status'], ['success', 'failed', 'cancelled', 'rejected', 'chargedback'], true) && !($existing['status'] === 'success' && $v['status'] === 'chargedback')) {
+    // Idempotency: one row per provider payment id; a final status is processed once only.
+    $existing = $pid ? row("SELECT * FROM payments WHERE provider = ? AND provider_payment_id = ?", [$provider, $pid]) : null;
+    $finals = $retryable ? ['success', 'rejected', 'chargedback'] : ['success', 'failed', 'cancelled', 'rejected', 'chargedback'];
+    if ($existing && in_array($existing['status'], $finals, true) && !($existing['status'] === 'success' && $v['status'] === 'chargedback')) {
         return [200, 'Already processed'];
     }
     $status = $v['status'];
     $expected = to_cents($b['deposit_due']) > 0 ? $b['deposit_due'] : $b['total'];
     $mismatch = $status === 'success' && (to_cents($v['amount']) !== to_cents($expected) || strtoupper($v['currency']) !== strtoupper($b['currency']));
     $rowStatus = $mismatch ? 'rejected' : $status;
-    $data = ['property_id' => $b['property_id'], 'booking_id' => $b['id'], 'provider' => 'payhere', 'provider_payment_id' => $pid, 'amount' => from_cents(to_cents($v['amount'])),
-        'currency' => mb_substr($v['currency'] ?: $b['currency'], 0, 3), 'status' => $rowStatus, 'method' => is_string($post['method'] ?? null) ? mb_substr($post['method'], 0, 30) : null,
+    $data = ['property_id' => $b['property_id'], 'booking_id' => $b['id'], 'provider' => $provider, 'provider_payment_id' => $pid, 'amount' => from_cents(to_cents($v['amount'])),
+        'currency' => mb_substr($v['currency'] ?: $b['currency'], 0, 3), 'status' => $rowStatus, 'method' => $method,
         'raw_payload' => $raw, 'updated_at' => now()];
     if ($existing) update_where('payments', $data, 'id = ?', [$existing['id']]);
     else insert('payments', $data + ['created_at' => now()]);
@@ -223,15 +234,19 @@ function process_payhere_notification(array $post): array
     }
     switch ($status) {
         case 'success':
-            confirm_booking($b, ['provider' => 'payhere', 'amount' => from_cents(to_cents($v['amount']))]);
+            confirm_booking($b, ['provider' => $provider, 'amount' => from_cents(to_cents($v['amount']))]);
             return [200, 'OK'];
         case 'pending':
             return [200, 'Pending'];
         case 'chargedback':
             log_activity('payment.chargeback', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $ref]]);
-            queue_conflict_alerts($b, 'PayHere reported a chargeback for this booking.');
+            queue_conflict_alerts($b, PAYMENT_GATEWAYS[$provider]['name'] . ' reported a chargeback for this booking.');
             return [200, 'Chargeback recorded'];
         default: // failed or cancelled → free the dates
+            if ($retryable) { // the guest can try another card on the same page, so the hold runs on
+                log_activity('payment.declined', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $ref, 'provider' => $provider]]);
+                return [200, 'Declined'];
+            }
             if ($b['status'] === 'pending') {
                 $b = release_booking($b, 'expired');
                 log_activity('payment.failed', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $ref, 'status' => $status]]);
@@ -239,6 +254,57 @@ function process_payhere_notification(array $post): array
             }
             return [200, 'Released'];
     }
+}
+
+/**
+ * payments.lk webhook. Returns [http_status, text]. Trusts only a valid signature made with this property's own signing secret.
+ * Other sales on the same payments.lk account reach this address too: they are acknowledged and ignored.
+ */
+function process_payments_lk_event(int $propertyId, string $raw, string $signature): array
+{
+    $p = row('SELECT * FROM properties WHERE id = ?', [$propertyId]);
+    $g = $p ? gateway_for($p, 'payments_lk') : null;
+    if (!$g instanceof PaymentsLkGateway) return [404, 'Not set up'];
+    $v = $g->verifyNotification(['raw' => $raw, 'signature' => $signature]);
+    if (!$v['valid']) {
+        log_activity('payment.invalid_notification', ['property_id' => $propertyId, 'user_id' => null, 'meta' => ['provider' => 'payments_lk', 'error' => $v['error']]]);
+        return [400, 'Invalid notification'];
+    }
+    if (!in_array($v['type'], ['payment.succeeded', 'payment.failed'], true)) return [200, 'Ignored'];
+    return apply_payments_lk_payment($p, $g, $v, e_json(json_decode($raw, true)));
+}
+
+// Shared by the webhook and the return page. $v is verified (signature) or was read from the API with the property's key.
+function apply_payments_lk_payment(array $p, PaymentsLkGateway $g, array $v, string $raw): array
+{
+    if ($v['mode'] !== $g->mode()) {
+        log_activity('payment.wrong_mode', ['property_id' => (int)$p['id'], 'user_id' => null, 'meta' => ['provider' => 'payments_lk', 'mode' => mb_substr($v['mode'], 0, 10)]]);
+        return [200, 'Ignored: other mode'];
+    }
+    $b = is_valid_reference($v['order_id']) ? row('SELECT * FROM bookings WHERE property_id = ? AND reference = ?', [$p['id'], $v['order_id']]) : null;
+    if (!$b || $v['payment_id'] === '') return [200, 'Ignored: not a booking'];
+    // The webhook and the return page can arrive together: one at a time per payment.
+    $lock = 'plk:' . substr(hash('sha256', $v['payment_id']), 0, 40);
+    if ((int)val('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) return [503, 'Busy'];
+    try {
+        return apply_gateway_payment(reload_booking($b), $p, 'payments_lk', $v, $raw, $v['method'], true);
+    } finally {
+        val('SELECT RELEASE_LOCK(?)', [$lock]);
+    }
+}
+
+// Return page: if the webhook has not arrived yet, ask payments.lk about the checkout. Never trusts the URL itself.
+function check_payments_lk_return(array $b, array $p, string $checkoutId): array
+{
+    $g = gateway_for($p, 'payments_lk');
+    if (!$g instanceof PaymentsLkGateway) return $b;
+    try {
+        $v = $g->fetchCheckout($checkoutId);
+        if ($v && $v['status'] === 'success' && $v['order_id'] === $b['reference']) apply_payments_lk_payment($p, $g, $v, e_json($v['payment']));
+    } catch (Throwable $e) {
+        error_log('payments.lk return check: ' . $e->getMessage()); // the webhook is still the main route
+    }
+    return reload_booking($b);
 }
 
 // Absolute guest link for a property (custom domain if verified, else the platform URL).

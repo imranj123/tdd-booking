@@ -15,6 +15,19 @@ const PAYMENT_GATEWAYS = [
             'merchant_secret' => ['label' => 'Merchant secret', 'secret' => true, 'required' => true],
         ],
     ],
+    'payments_lk' => [
+        'name' => 'payments.lk',
+        'checkout' => true,
+        'about' => 'Cards, LankaQR and LankaPay, by Payable. Settles to your Sri Lankan bank account.',
+        'modes' => true,
+        'webhook' => '/payments/payments-lk/{property}/notify',
+        'webhook_help' => 'In payments.lk → Developers, add this address as a webhook endpoint for payment.succeeded, payment.failed and checkout.expired. Then paste its signing secret here. Test and live each need their own.',
+        'fields' => [
+            'secret_key' => ['label' => 'Secret key', 'secret' => true, 'required' => true, 'pattern' => '/^sk_(test|live)_[A-Za-z0-9_-]+$/',
+                'mode_prefix' => ['sandbox' => 'sk_test_', 'live' => 'sk_live_'], 'help' => 'Starts with sk_test_ or sk_live_.'],
+            'webhook_secret' => ['label' => 'Webhook signing secret', 'secret' => true, 'required' => true, 'pattern' => '/^whsec_[A-Za-z0-9_+\/=-]+$/', 'help' => 'Starts with whsec_.'],
+        ],
+    ],
     'webxpay' => [
         'name' => 'WebXPay',
         'about' => 'Sri Lankan card and wallet payments.',
@@ -139,6 +152,13 @@ function validate_gateway(string $provider, array $in, ?array $existing, int $pr
     }
     $mode = $g['modes'] ? (string)($in['mode'] ?? 'sandbox') : 'live';
     if (!in_array($mode, ['sandbox', 'live'], true)) $errors['mode'] = 'Choose test or live.';
+    // A test key in live mode (or the reverse) would take no real money, so refuse it.
+    foreach ($g['fields'] as $key => $f) {
+        $prefix = $f['mode_prefix'][$mode] ?? null;
+        if ($prefix && !isset($errors[$key]) && !empty($secrets[$key]) && !str_starts_with($secrets[$key], $prefix)) {
+            $errors[$key] = 'This key is for the other mode. ' . ($mode === 'live' ? 'Live' : 'Test') . " keys start with $prefix.";
+        }
+    }
 
     $row = [
         'config' => e_json(array_filter($config, fn($v) => $v !== null)),

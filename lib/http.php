@@ -110,6 +110,7 @@ function routes(): array
         ['POST', '/_system/seed', 'system', 'system/seed'],
         ['POST', '/_system/expire-holds', 'system', 'system/expire_holds'],
         ['POST', '/payments/payhere/notify', 'webhook', 'webhook_payhere'],
+        ['POST', '/payments/payments-lk/{id}/notify', 'webhook', 'webhook_payments_lk'],
         ['POST', '/_system/daily', 'system', 'system/daily'],
         ['GET', '/dashboard/reports', 'dashboard', 'dashboard/reports', ['perm' => 'reports.view']],
         ['GET', '/dashboard/billing', 'dashboard', 'dashboard/billing', ['perm' => 'reports.view']],
@@ -230,6 +231,9 @@ function run_page(string $page, array $params = []): void
     (static function () use ($file, $params) { require $file; })();
 }
 
+// Exact request body (webhook signatures). Tests set $GLOBALS['__raw_body'].
+function raw_body(): string { return $GLOBALS['__raw_body'] ?? (string)file_get_contents('php://input'); }
+
 function set_header(string $name, string $value): void { $GLOBALS['__headers'][$name] = $value; }
 
 function start_web_session(): void
@@ -249,7 +253,7 @@ function security_headers(): array
         'X-Content-Type-Options' => 'nosniff',
         'X-Frame-Options' => 'DENY',
         'Referrer-Policy' => 'strict-origin-when-cross-origin',
-        'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk; frame-ancestors 'none'; base-uri 'self'",
+        'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk https://payments.lk https://*.payments.lk; frame-ancestors 'none'; base-uri 'self'",
         'Cache-Control' => 'no-store',
     ];
     if (!is_production()) $h['X-Robots-Tag'] = 'noindex, nofollow';

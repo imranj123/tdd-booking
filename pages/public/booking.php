@@ -274,6 +274,9 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
     $live = $b['status'] === 'pending' && $b['payment_status'] === 'unpaid' && !$b['awaiting_approval'] && $left > 0;
     $again = $url('', ['check_in' => $b['check_in'], 'check_out' => $b['check_out'], 'adults' => $b['adults'], 'children' => $b['children']]);
     $gws = checkout_gateways($p, $b);
+    if ($step === 'payment' && $b['payment_method'] === 'payments_lk' && $b['payment_status'] === 'unpaid' && is_string($_GET['checkout'] ?? null)) {
+        $b = check_payments_lk_return($b, $p, $_GET['checkout']);
+    }
     $final = in_array($b['status'], ['confirmed', 'checked_in', 'checked_out', 'cancelled', 'expired', 'no_show', 'payment_conflict'], true) || $b['awaiting_approval'];
 
     // Status JSON for the return page (never changes anything).
@@ -330,6 +333,18 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
 <?php       $foot();
             return;
         }
+        if ($provider === 'payments_lk') {
+            try {
+                $co = gateway_for($p, 'payments_lk', ['return' => guest_url($p, '/payment/' . $token), 'cancel' => guest_url($p, '/cancel/' . $token)])->createCheckout($b, $b['deposit_due']);
+            } catch (Throwable $e) {
+                log_activity('payment.checkout_failed', ['property_id' => $pid, 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'provider' => $provider, 'error' => mb_substr($e->getMessage(), 0, 200)]]);
+                flash(t('This payment method isn\'t working right now. Please try again or contact us.'), 'err');
+                redirect($tok('review'));
+            }
+            update_where('bookings', ['payment_method' => $provider, 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
+            log_activity('payment.checkout_started', ['property_id' => $pid, 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'provider' => $provider, 'amount' => $b['deposit_due']]]);
+            throw new Halt(303, '', ['Location' => $co['url']]);
+        }
         if (!choose_manual_payment($b, $provider)) { flash(t('Sorry, these rooms are no longer free. Please search again.'), 'err'); redirect($again); }
         redirect($tok('manage'));
     }
@@ -369,7 +384,7 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
         <p><a class="btn accent" href="<?= h($tok('manage')) ?>"><?= $T('View your booking') ?></a></p>
       <?php else: ?>
         <h1 class="g-title"><?= $T('Checking your payment…') ?></h1>
-        <p data-poll-text><?= $T('We are waiting for PayHere to confirm your payment. This page updates by itself.') ?></p>
+        <p data-poll-text><?= $T('We are waiting for {name} to confirm your payment. This page updates by itself.', ['name' => PAYMENT_GATEWAYS[$b['payment_method']]['name'] ?? 'PayHere']) ?></p>
         <p class="muted small"><?= $T('If nothing changes in a few minutes, you will get an email, or contact us with your reference.') ?></p>
       <?php endif; ?>
       <?php $contact(); ?>
@@ -446,7 +461,7 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
               <?= csrf_field() ?>
               <fieldset class="gw-list"><legend class="sr-only"><?= $T('How would you like to pay?') ?></legend>
               <?php $first = true; foreach ($gws as $prov => $name):
-                  $note = $prov === 'payhere' ? t('Pay {now} now by card', ['now' => money($b['deposit_due'], $b['currency'])]) . (to_cents($b['balance_due']) > 0 ? ', ' . t('{rest} at the property', ['rest' => money($b['balance_due'], $b['currency'])]) : '')
+                  $note = empty(PAYMENT_GATEWAYS[$prov]['manual']) ? t('Pay {now} now by card', ['now' => money($b['deposit_due'], $b['currency'])]) . (to_cents($b['balance_due']) > 0 ? ', ' . t('{rest} at the property', ['rest' => money($b['balance_due'], $b['currency'])]) : '')
                       : ((gateway_config(property_gateways($pid)[$prov])['instructions'] ?? '') ?: ($prov === 'pay_at_property' ? t('Pay the full amount when you arrive.') : t('Pay by bank transfer; the property sends the details.'))); ?>
                 <label class="gw-opt"><input type="radio" name="gateway" value="<?= h($prov) ?>"<?= $first ? ' checked' : '' ?>> <span><b><?= $T($name) ?></b><small><?= h($note) ?></small></span></label>
               <?php $first = false; endforeach; ?>

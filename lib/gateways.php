@@ -6,7 +6,7 @@ declare(strict_types=1);
 
 interface PaymentGateway
 {
-    /** Starts a payment: ['type' => 'redirect_post', 'url' => ..., 'fields' => [...]] or ['type' => 'manual']. */
+    /** Starts a payment: ['type' => 'redirect_post', 'url', 'fields' => [...]], ['type' => 'redirect', 'url'] or ['type' => 'manual']. */
     public function createCheckout(array $booking, string $amount): array;
 
     /**
@@ -80,6 +80,118 @@ final class PayHereGateway implements PaymentGateway
     }
 }
 
+/**
+ * payments.lk (by Payable): hosted checkout made server to server. https://payments.lk/developers
+ * Payment events carry Payments-Signature: t=<unix>,v1=<hmac sha256 of "t.rawBody">, one v1 per live secret.
+ */
+final class PaymentsLkGateway implements PaymentGateway
+{
+    public const API = 'https://api.payments.lk/v1';
+    public const CURRENCIES = ['LKR', 'USD', 'GBP', 'EUR'];
+    public const TOLERANCE = 300;
+
+    public function __construct(private array $property, private array $row, private array $urls = []) {}
+
+    private function secretKey(): string { return (string)(gateway_secrets($this->row)['secret_key'] ?? ''); }
+    private function webhookSecret(): string { return (string)(gateway_secrets($this->row)['webhook_secret'] ?? ''); }
+    public function mode(): string { return $this->row['mode'] === 'live' ? 'live' : 'test'; }
+
+    public function getStatus(): string
+    {
+        return $this->row['is_enabled'] && $this->secretKey() !== '' && $this->webhookSecret() !== '' ? 'ready' : 'not_configured';
+    }
+
+    private function api(string $method, string $path, ?array $body = null): array
+    {
+        $headers = ['Authorization: Bearer ' . $this->secretKey(), 'Accept: application/json'];
+        $json = null;
+        if ($body !== null) {
+            $json = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $headers[] = 'Content-Type: application/json';
+            // Same request = same key, so a double click never makes a second checkout.
+            $headers[] = 'Idempotency-Key: tdd-' . hash('sha256', $path . $json);
+        }
+        $res = http_request($method, self::API . $path, $json, $headers, 20);
+        $data = json_decode($res['body'], true);
+        return [$res['status'], is_array($data) ? $data : []];
+    }
+
+    public function createCheckout(array $booking, string $amount): array
+    {
+        if ($this->getStatus() !== 'ready') throw new RuntimeException('payments.lk is not set up for this property.');
+        $currency = strtoupper($booking['currency']);
+        if (!in_array($currency, self::CURRENCIES, true)) throw new RuntimeException("payments.lk does not take $currency.");
+        // The checkout closes with the hold (payments.lk's shortest is 5 minutes).
+        $left = $booking['hold_expires_at'] ? (int)ceil((strtotime($booking['hold_expires_at']) - time()) / 60) : HOLD_MINUTES;
+        $body = [
+            'amountCents' => to_cents($amount),
+            'currency' => $currency,
+            'description' => mb_substr($this->property['name'], 0, 70) . ' · ' . $booking['nights'] . ' nights from ' . date('j M Y', strtotime($booking['check_in'])),
+            'reference' => $booking['reference'],
+            'successUrl' => $this->urls['return'] ?? '',
+            'cancelUrl' => $this->urls['cancel'] ?? '',
+            'expiresInMinutes' => max(5, min(HOLD_MINUTES, $left)),
+        ];
+        $customer = ['name' => mb_substr(trim($booking['guest_name']), 0, 80), 'email' => $booking['guest_email']];
+        $phone = preg_replace('/[\s()-]+/', '', (string)$booking['guest_phone']);
+        if (preg_match('/^(\+\d{8,15}|0\d{9})$/', $phone)) $customer['phone'] = $phone;
+        [$status, $data] = $this->api('POST', '/checkouts', $body + ['customer' => $customer]);
+        // Guest details it won't accept must not block the payment: its own page asks for them instead.
+        if ($status === 400) [$status, $data] = $this->api('POST', '/checkouts', $body);
+        if ($status < 200 || $status > 299) {
+            $why = $data['reason'] ?? $data['code'] ?? '';
+            throw new RuntimeException("payments.lk refused the checkout ($status" . (is_string($why) && $why !== '' ? ' ' . mb_substr($why, 0, 60) : '') . ').');
+        }
+        $url = is_string($data['url'] ?? null) ? $data['url'] : '';
+        if (!preg_match('#^https://([a-z0-9-]+\.)*payments\.lk/#', $url)) throw new RuntimeException('payments.lk returned no usable checkout address.');
+        return ['type' => 'redirect', 'url' => $url];
+    }
+
+    public static function signature(string $raw, int $t, string $secret): string { return hash_hmac('sha256', $t . '.' . $raw, $secret); }
+
+    /** $request = ['raw' => exact request body, 'signature' => Payments-Signature header]. Adds 'type' and 'mode' to the usual result. */
+    public function verifyNotification(array $request): array
+    {
+        $raw = (string)($request['raw'] ?? '');
+        $bad = fn(string $e) => ['valid' => false, 'type' => '', 'mode' => '', 'error' => $e] + $this->paymentResult([]);
+        if ($this->webhookSecret() === '') return $bad('payments.lk is not set up for this property.');
+        $t = 0;
+        $sigs = [];
+        foreach (explode(',', (string)($request['signature'] ?? '')) as $part) {
+            [$k, $v] = array_pad(explode('=', trim($part), 2), 2, '');
+            if ($k === 't' && ctype_digit($v)) $t = (int)$v;
+            elseif ($k === 'v1') $sigs[] = strtolower($v);
+        }
+        if (abs(time() - $t) > self::TOLERANCE) return $bad('The signature is missing or too old.');
+        $expected = self::signature($raw, $t, $this->webhookSecret());
+        $ok = false;
+        foreach ($sigs as $s) if (hash_equals($expected, $s)) $ok = true;
+        if (!$ok) return $bad('Signature does not match.');
+        $event = json_decode($raw, true);
+        if (!is_array($event) || !is_string($event['type'] ?? null)) return $bad('Unreadable event.');
+        return ['valid' => true, 'type' => $event['type'], 'mode' => (string)($event['mode'] ?? ''), 'error' => null]
+            + $this->paymentResult(is_array($event['data'] ?? null) ? $event['data'] : []);
+    }
+
+    /** Reads a checkout with our own key (return page, in case the webhook is late). Null when it can't be read. */
+    public function fetchCheckout(string $id): ?array
+    {
+        if ($this->getStatus() !== 'ready' || !preg_match('/^chk_[a-z0-9]{10,60}$/', $id)) return null;
+        [$status, $data] = $this->api('GET', '/checkouts/' . $id);
+        if ($status !== 200 || !is_array($data['payment'] ?? null)) return null;
+        return ['valid' => true, 'type' => 'checkout', 'mode' => (string)($data['mode'] ?? ''), 'error' => null, 'payment' => $data['payment']] + $this->paymentResult($data['payment']);
+    }
+
+    private function paymentResult(array $p): array
+    {
+        $s = fn($k) => is_string($p[$k] ?? null) ? $p[$k] : '';
+        $scheme = $p['card']['scheme'] ?? $p['paymentMethod']['type'] ?? null;
+        return ['order_id' => $s('reference'), 'payment_id' => $s('id'), 'amount' => from_cents(is_int($p['amountCents'] ?? null) ? $p['amountCents'] : 0),
+            'currency' => $s('currency'), 'status' => ['succeeded' => 'success', 'failed' => 'failed'][$s('status')] ?? 'pending',
+            'method' => is_string($scheme) ? mb_substr($scheme, 0, 30) : null];
+    }
+}
+
 // Pay at the property / bank transfer: no online money movement. The owner confirms.
 final class ManualGateway implements PaymentGateway
 {
@@ -95,6 +207,7 @@ function gateway_for(array $property, string $provider, array $urls = []): ?Paym
     if (!$row) return null;
     return match ($provider) {
         'payhere' => new PayHereGateway($property, $row, $urls),
+        'payments_lk' => new PaymentsLkGateway($property, $row, $urls),
         'pay_at_property', 'bank_transfer' => new ManualGateway($row),
         default => null,
     };
