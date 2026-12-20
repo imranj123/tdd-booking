@@ -80,7 +80,8 @@ function test_settings_log_old_and_new_values(): void
     $form = array_map(fn($v) => (string)$v, array_intersect_key($p, array_flip(array_merge(...array_values(PROPERTY_GROUPS)))));
     $res = http('POST', '/admin/properties/' . $p['id'] . '/edit', ['city' => 'Kandy'] + $form);
     assert_status(302, $res);
-    assert_eq(['city' => ['from' => 'Ella', 'to' => 'Kandy']], op_changes('property.updated'), 'only what really changed');
+    $c = op_changes('property.updated');
+    assert_eq([['city'], 'Ella', 'Kandy'], [array_keys($c), $c['city']['from'], $c['city']['to']], 'only what really changed');
 
     $plan = insert('plans', ['name' => 'Pro', 'billing_type' => 'commission', 'commission_percent' => '5.00', 'commission_base' => 'excl_tax', 'commission_sources' => 'website', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
     http('POST', "/admin/plans/$plan/edit", ['name' => 'Pro', 'billing_type' => 'commission', 'commission_percent' => '6', 'commission_base' => 'excl_tax', 'commission_sources' => 'website', 'is_active' => '1']);
@@ -103,6 +104,7 @@ function test_seal_finds_changed_entries(): void
 {
     $p = make_property();
     insert('activity_logs', ['action' => 'old.entry', 'created_at' => now()]);                  // from before seals existed
+    set_platform_setting('activity_unsealed_up_to', (string)val('SELECT MAX(id) FROM activity_logs'));
     log_activity('rates.base_changed', ['property_id' => (int)$p['id'], 'entity_type' => 'room_type', 'entity_id' => 4, 'meta' => ['z' => 1, 'name' => 'Ünït "A"/B', 'base_rate' => ['to' => '5.00', 'from' => null], 'on' => true, 'list' => [3, 1]]]);
     log_activity('auth.login');
     $all = fn() => rows('SELECT * FROM activity_logs ORDER BY id');

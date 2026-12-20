@@ -36,10 +36,10 @@ function activity_seal(array $e): string
 // IDs of entries that no longer match their seal, or that lost it. Deleted entries can't be detected this way.
 function activity_changed_ids(array $entries): array
 {
-    $first = val('SELECT MIN(id) FROM activity_logs WHERE seal IS NOT NULL');
+    $old = (int)platform_setting('activity_unsealed_up_to', '0');
     $bad = [];
     foreach ($entries as $e) {
-        if ($e['seal'] === null ? $first !== null && (int)$e['id'] > (int)$first : !hash_equals($e['seal'], activity_seal($e))) $bad[] = (int)$e['id'];
+        if ($e['seal'] === null ? (int)$e['id'] > $old : !hash_equals($e['seal'], activity_seal($e))) $bad[] = (int)$e['id'];
     }
     return $bad;
 }

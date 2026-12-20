@@ -15,8 +15,9 @@ CREATE TABLE property_features (
   CONSTRAINT fk_property_features_property FOREIGN KEY (property_id) REFERENCES properties (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Older entries have no seal.
+-- Entries up to this ID were written before seals existed; every later one must have a seal.
 ALTER TABLE activity_logs ADD COLUMN seal CHAR(64) NULL AFTER ip;
+INSERT INTO platform_settings (name, value) SELECT 'activity_unsealed_up_to', COALESCE(MAX(id), 0) FROM activity_logs;
 
 CREATE TABLE job_runs (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
