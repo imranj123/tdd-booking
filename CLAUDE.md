@@ -100,10 +100,11 @@ Theme for every screen, including the future guest booking pages:
   Webhook `/payments/payments-lk/{property id}/notify` → `process_payments_lk_event()`: HMAC over the raw body, 5-minute tolerance, mode and
   property checked; unknown references are acknowledged (the account may have other sales). A decline does NOT release the hold: the guest can
   retry and the same payment id can still succeed. The return page also reads the checkout from the API if the webhook is late.
-  Both gateways end in `apply_gateway_payment()`. Refunds are still by hand.
+  Both gateways end in `apply_gateway_payment()`. An interrupted payment (`payments.applied = 0`) is finished by the 5-minute job (`recover_unapplied_payments`).
 - Booking life cycle lives in `lib/bookings.php` (`confirm_booking`, `choose_manual_payment`, `cancel_booking`, `release_booking`,
   `record_payment`, `create_manual_booking`). Confirming re-checks the units under a property lock.
-- Pay at property: auto-confirm if `properties.auto_confirm_pay_at_property`, else `awaiting_approval` with non-expiring hold rows.
+- Pay at property: auto-confirm if `properties.auto_confirm_pay_at_property`, else `awaiting_approval`: held until `approval_expires_at` (`properties.approval_hours`, default 24, reminder half way; `expire_approvals`).
+- Website holds are limited per email and per address (`too_many_holds`); staff bookings are not.
 - Emails: `lib/emails.php` — every email goes to `email_log` first, is sent at once and retried by the cron (`retry_email_queue`).
   Confirmation emails attach the PDF voucher (`lib/pdf.php`, no library).
 - Guest manage page `/manage/{token}` (voucher, online cancel until `guest_cancel_days` before check-in; refunds are manual).
@@ -111,8 +112,8 @@ Theme for every screen, including the future guest booking pages:
 
 ## Reports and TDD billing (Session 5)
 - Reports: `lib/reports.php` (`report_data`, `booking_revenue_rows`); `stats_daily` cache rebuilt by `bin/daily.php` and on booking/block changes.
-- Billing: `lib/billing.php`. One statement per property per month, always in LKR. A booking is billed in its CHECK-OUT month
-  at its `commission_rate_snapshot` (set at confirmation). Cancellations after issue → credit on the next statement.
+- Billing: `lib/billing.php`. One live statement per property per month, in the property's currency (a monthly fee in LKR is converted). A booking is billed in its CHECK-OUT month
+  at its `commission_rate_snapshot` (set at confirmation). Later cancellations, refunds and price changes → credit/correction on the next statement; bookings confirmed after their month was issued are added there too.
   Generating again is safe (drafts recalculated, issued never change). Numbers `TDD-ST-YYMM-####`.
 
 ## Promotions, guests and add-ons (Session 6)
@@ -150,7 +151,7 @@ Theme for every screen, including the future guest booking pages:
 - Export `/ical/{export_token}.ics` (48 hex, regenerate on Channels): bookings, live holds, owner blocks, maintenance, and other channels'
   imports (`properties.ical_export_other_channels`), never the same channel. All-day, "Not available", no prices or guest data, 5-min cache.
 - Convert an OTA block into a booking: `ical_convert_event()` → source `ota` + `bookings.ota_channel`, paid, counts in revenue; plans'
-  `commission_sources` exclude `ota` by default. Plain OTA blocks count as occupied nights (`stats_daily.ota_nights`) when
+  `commission_sources` can never include `ota`. Plain OTA blocks count as occupied nights (`stats_daily.ota_nights`) when
   `properties.report_ota_blocks_occupied`.
 
 ## Not built yet

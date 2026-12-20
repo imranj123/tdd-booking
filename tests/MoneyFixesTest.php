@@ -241,15 +241,15 @@ function test_refunds_reduce_paid_amount_and_have_limits(): void
     $url = '/dashboard/bookings/' . $b['id'];
     $pay = (int)val('SELECT id FROM payments');
     assert_contains('Record a refund', http('GET', $url)['body']);
-    http('POST', $url, ['do' => 'refund', 'payment_id' => $pay, 'amount' => '10000.01']);
-    http('POST', $url, ['do' => 'refund', 'payment_id' => $pay, 'amount' => '-5']);
-    http('POST', $url, ['do' => 'refund', 'payment_id' => $pay, 'amount' => '0']);
+    http('POST', $url, ['do' => 'refund', 'payment_id' => (string)$pay, 'amount' => '10000.01']);
+    http('POST', $url, ['do' => 'refund', 'payment_id' => (string)$pay, 'amount' => '-5']);
+    http('POST', $url, ['do' => 'refund', 'payment_id' => (string)$pay, 'amount' => '0']);
     assert_eq('10000.00', reload_booking($b)['amount_paid'], 'bad amounts are refused');
-    http('POST', $url, ['do' => 'refund', 'payment_id' => $pay, 'amount' => '4000', 'note' => 'Goodwill']);
+    http('POST', $url, ['do' => 'refund', 'payment_id' => (string)$pay, 'amount' => '4000', 'note' => 'Goodwill']);
     assert_eq(['6000.00', 'deposit_paid'], [reload_booking($b)['amount_paid'], reload_booking($b)['payment_status']]);
-    http('POST', $url, ['do' => 'refund', 'payment_id' => $pay, 'amount' => '6000.01']);
+    http('POST', $url, ['do' => 'refund', 'payment_id' => (string)$pay, 'amount' => '6000.01']);
     assert_eq('6000.00', reload_booking($b)['amount_paid'], 'never more than is left');
-    http('POST', $url, ['do' => 'refund', 'payment_id' => $pay, 'amount' => '6000']);
+    http('POST', $url, ['do' => 'refund', 'payment_id' => (string)$pay, 'amount' => '6000']);
     $b = reload_booking($b);
     assert_eq(['0.00', 'refunded', 'confirmed'], [$b['amount_paid'], $b['payment_status'], $b['status']]);
     assert_not_contains('Record a refund', http('GET', $url)['body']);
@@ -264,7 +264,7 @@ function test_refund_permissions_and_tenant_isolation(): void
     $b = pay_hold($p, $rt);
     ph_notify($b);
     $pay = (int)val('SELECT id FROM payments');
-    $post = ['do' => 'refund', 'payment_id' => $pay, 'amount' => '100'];
+    $post = ['do' => 'refund', 'payment_id' => (string)$pay, 'amount' => '100'];
     $front = make_user();
     add_member($p, $front, 'front_desk');
     act_as($front, $p);
@@ -278,6 +278,9 @@ function test_refund_permissions_and_tenant_isolation(): void
     http('POST', '/dashboard/bookings/' . $ob, $post);                           // own booking, someone else's payment
     assert_eq(0, (int)val("SELECT COUNT(*) FROM payments WHERE status = 'refunded'"));
     assert_eq('10000.00', reload_booking($b)['amount_paid']);
+    act_as(owner_of($p), $p);
+    http('POST', '/dashboard/bookings/' . $b['id'], $post);                      // the same form works for the owner
+    assert_eq('9900.00', reload_booking($b)['amount_paid']);
 }
 
 function test_refund_of_a_wrong_amount_does_not_change_paid(): void

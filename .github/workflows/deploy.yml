@@ -44,6 +44,8 @@ jobs:
           DB_PASS: root
         # Four parts at once. Each has its own database and its own copy of the code, so they can't affect each other.
         run: |
+          # Throwaway database: no need to flush every commit to disk.
+          mysql -h 127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_flush_log_at_trx_commit = 0; SET GLOBAL sync_binlog = 0"
           pids=()
           for i in 1 2 3 4; do
             mysql -h 127.0.0.1 -uroot -proot -e "CREATE DATABASE tddbooking_${i}_test"
