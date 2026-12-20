@@ -48,7 +48,7 @@ function test_plk_checkout_sends_server_amount_and_redirects(): void
     $res = http('POST', '/plk-stay/review/' . $b['manage_token'], ['gateway' => 'payments_lk', 'amount' => '1']);
     assert_status(303, $res);
     assert_eq('https://payments.lk/checkout/chk_abc', $res['location']);
-    assert_contains('https://payments.lk', $res['headers']['Content-Security-Policy'], 'browser may follow the redirect');
+    assert_contains('https://payments.lk', security_headers()['Content-Security-Policy'], 'browser may follow the redirect');
     [$m, $url, $body, $headers] = $calls[0];
     assert_eq('POST https://api.payments.lk/v1/checkouts', "$m $url");
     assert_eq(to_cents($b['deposit_due']), $body['amountCents']);
