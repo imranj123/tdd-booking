@@ -24,6 +24,7 @@ if (is_post()) {
         else scoped_insert('property_payment_gateways', $row + ['provider' => $provider, 'sort_order' => array_search($provider, array_keys(PAYMENT_GATEWAYS), true), 'created_at' => now()]);
         log_activity('payments.updated', ['property_id' => $pid, 'meta' => [
             'gateway' => $provider, 'mode' => $row['mode'], 'enabled' => (bool)$row['is_enabled'],
+            'fields' => array_keys(change_set(gateway_config($existing), gateway_config($row))), // names only: values can be account numbers
             'secrets_changed' => $changed, 'secrets_cleared' => $in['clear_secrets'],
         ]]);
         flash(PAYMENT_GATEWAYS[$provider]['name'] . ' saved.');

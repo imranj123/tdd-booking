@@ -29,7 +29,7 @@ if (is_post()) {
     if (!$errors) {
         if ($plan) {
             update_where('plans', $data, 'id = ?', [$id]);
-            log_activity('plan.updated', ['entity_type' => 'plan', 'entity_id' => $id, 'meta' => ['name' => $data['name']]]);
+            log_activity('plan.updated', ['entity_type' => 'plan', 'entity_id' => $id, 'meta' => ['name' => $data['name'], 'changes' => change_set($plan, $data)]]);
         } else {
             $id = insert('plans', $data + ['created_at' => now(), 'updated_at' => now()]);
             log_activity('plan.created', ['entity_type' => 'plan', 'entity_id' => $id, 'meta' => ['name' => $data['name']]]);

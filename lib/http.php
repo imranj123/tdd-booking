@@ -48,7 +48,7 @@ function request_path(): string
  * Routes: [methods, path pattern, zone, page file, options]
  * Zones:  guest (anyone), user (signed in), admin (super admin), dashboard (signed in + property),
  *         public (anyone), system (deploy key header, no CSRF).
- * Options: perm (needed for every method), post_perm (needed to POST).
+ * Options: perm (needed for every method), post_perm (needed to POST), feature (dashboard only: 404 unless on for the property).
  */
 function routes(): array
 {
@@ -73,6 +73,8 @@ function routes(): array
         ['GET|POST', '/admin/amenities', 'admin', 'admin/amenities'],
         ['GET|POST', '/admin/domains', 'admin', 'admin/domains'],
         ['GET', '/admin/activity', 'admin', 'admin/activity'],
+        ['GET|POST', '/admin/features', 'admin', 'admin/features'],
+        ['GET', '/admin/health', 'admin', 'admin/health'],
         ['GET', '/admin/bookings', 'admin', 'admin/bookings'],
         ['GET', '/admin/payment-conflicts', 'admin', 'admin/payment_conflicts'],
 
@@ -102,10 +104,12 @@ function routes(): array
         ['GET|POST', '/dashboard/settings/policies', 'dashboard', 'dashboard/settings_policies', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/branding', 'dashboard', 'dashboard/settings_branding', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/payments', 'dashboard', 'dashboard/settings_payments', ['perm' => 'payments.edit']],
+        ['GET', '/dashboard/activity', 'dashboard', 'dashboard/activity', ['perm' => 'activity.view', 'feature' => 'owner_activity_log']],
         ['GET|POST', '/dashboard/team', 'dashboard', 'dashboard/team', ['post_perm' => 'team.manage']],
 
         ['GET', '/media/logo/{id}', 'public', 'media_logo'],
         ['GET', '/media/photos/{pid}/{file}', 'public', 'media_photo'],
+        ['GET', '/_system/health', 'public', 'system/health'],
         ['POST', '/_system/migrate', 'system', 'system/migrate'],
         ['POST', '/_system/seed', 'system', 'system/seed'],
         ['POST', '/_system/expire-holds', 'system', 'system/expire_holds'],
@@ -196,6 +200,7 @@ function handle_request(): void
         $params = array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
         guard_zone($zone, $path);
         if ($method === 'POST' && !in_array($zone, ['system', 'webhook'], true)) check_csrf();
+        if (!empty($opts['feature']) && !feature_on($opts['feature'], tenant_id())) abort(404);
         if (!empty($opts['perm']) && !can($opts['perm'])) abort(403, 'Your role on this property can\'t open this page.');
         if ($method === 'POST' && !empty($opts['post_perm']) && !can($opts['post_perm'])) abort(403, 'Only the property owner can do this.');
         run_page($page, $params + array_intersect_key($opts, ['csv' => 1, 'pdf' => 1, 'id' => 1]));

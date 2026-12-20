@@ -95,7 +95,7 @@ if (is_post()) {
         }
         if ($a) { scoped_update('addons', (int)$a['id'], $data); $rid = (int)$a['id']; }
         else $rid = scoped_insert('addons', $data + ['sort_order' => (int)val('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM addons WHERE property_id = ?', [$pid]), 'created_at' => now(), 'updated_at' => now()]);
-        log_activity($a ? 'addon.updated' : 'addon.created', ['property_id' => $pid, 'entity_type' => 'addon', 'entity_id' => $rid, 'meta' => ['name' => $data['name'], 'price' => $data['price'], 'pricing_type' => $data['pricing_type']]]);
+        log_activity($a ? 'addon.updated' : 'addon.created', ['property_id' => $pid, 'entity_type' => 'addon', 'entity_id' => $rid, 'meta' => ['name' => $data['name'], 'price' => $data['price'], 'pricing_type' => $data['pricing_type']] + ($a ? ['changes' => change_set($a, array_diff_key($data, ['photo_path' => 1]))] : [])]);
         flash('Add-on saved.');
         redirect('/dashboard/addons');
     }

@@ -326,26 +326,3 @@ function generate_all_statements(?string $month = null): int
     }
     return $n;
 }
-
-function run_daily_jobs(): string
-{
-    $s = stats_rebuild_all();
-    $fx = refresh_exchange_rates();
-    $n = generate_all_statements();
-    q('UPDATE bookings SET hold_ip = NULL WHERE hold_ip IS NOT NULL AND created_at < ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]);
-    return "stats rebuilt for $s properties; statements drafted/refreshed: $n; exchange rates updated: $fx";
-}
-
-// Cron (every 5 minutes), safe to repeat. One failing step never stops the others.
-function run_frequent_jobs(): string
-{
-    $step = function (callable $f, $else) {
-        try { return $f(); } catch (Throwable $e) { error_log('[tdd-booking] frequent job: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine()); return $else; }
-    };
-    $pay = $step(fn() => recover_unapplied_payments(), 0);
-    $r = $step(fn() => expire_holds(), ['rows' => 0, 'bookings' => 0]);
-    $a = $step(fn() => expire_approvals(), ['expired' => 0, 'reminded' => 0]);
-    $sent = $step(fn() => retry_email_queue(), 0);
-    $step(fn() => refresh_exchange_rates_if_stale(), 0);
-    return "Expired holds: {$r['rows']} nights, {$r['bookings']} bookings; requests expired: {$a['expired']}, reminded: {$a['reminded']}; payments recovered: $pay; emails sent: $sent";
-}

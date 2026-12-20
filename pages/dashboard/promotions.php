@@ -60,7 +60,7 @@ if (is_post()) {
     if (!$errors) {
         if ($pr) { scoped_update('promotions', (int)$pr['id'], $data); $pidRow = (int)$pr['id']; }
         else $pidRow = scoped_insert('promotions', $data + ['created_at' => now(), 'updated_at' => now()]);
-        log_activity($pr ? 'promo.updated' : 'promo.created', ['property_id' => $pid, 'entity_type' => 'promotion', 'entity_id' => $pidRow, 'meta' => $data]);
+        log_activity($pr ? 'promo.updated' : 'promo.created', ['property_id' => $pid, 'entity_type' => 'promotion', 'entity_id' => $pidRow, 'meta' => $pr ? ['name' => $data['name'], 'changes' => change_set($pr, $data)] : $data]);
         flash('Promotion saved.');
         redirect('/dashboard/promotions');
     }

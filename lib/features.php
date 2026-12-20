@@ -1,0 +1,55 @@
+<?php
+declare(strict_types=1);
+
+// Feature flags. A new feature starts off, is switched on for chosen properties, then for everyone.
+// Off always wins, so a feature can be stopped everywhere at once. Check on the server: route option
+// 'feature' or feature_on(); hiding a menu link is not enough. Remove a flag once its feature is on for everyone.
+const FEATURES = [
+    'owner_activity_log' => ['name' => 'Activity log for owners', 'about' => 'Owners and managers can see who changed what on their own property.'],
+];
+const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];
+
+function feature_mode(string $feature): string
+{
+    if (!isset(FEATURES[$feature])) throw new LogicException("Unknown feature: $feature");
+    return (string)(val('SELECT mode FROM feature_flags WHERE name = ?', [$feature]) ?? 'off');
+}
+
+function feature_on(string $feature, int $propertyId): bool
+{
+    $mode = feature_mode($feature);
+    if ($mode !== 'selected') return $mode === 'on';
+    return (bool)val('SELECT 1 FROM property_features WHERE property_id = ? AND feature = ?', [$propertyId, $feature]);
+}
+
+function feature_properties(string $feature): array
+{
+    return array_map('intval', array_column(rows('SELECT property_id FROM property_features WHERE feature = ? ORDER BY property_id', [$feature]), 'property_id'));
+}
+
+// Saves the mode and the list of chosen properties (kept while the mode is off or on, so going back is easy).
+function save_feature(string $feature, string $mode, array $propertyIds): void
+{
+    if (!isset(FEATURES[$feature], FEATURE_MODES[$mode])) throw new InvalidArgumentException('Unknown feature or mode.');
+    $known = array_map('intval', array_column(rows('SELECT id FROM properties'), 'id'));
+    $want = array_values(array_intersect($known, array_map('intval', $propertyIds)));
+    $have = feature_properties($feature);
+    $before = feature_mode($feature);
+    db()->beginTransaction();
+    try {
+        q('INSERT INTO feature_flags (name, mode, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE mode = VALUES(mode), updated_at = VALUES(updated_at)', [$feature, $mode, now()]);
+        if ($before !== $mode) log_activity('feature.mode_changed', ['meta' => ['feature' => $feature, 'from' => $before, 'to' => $mode]]);
+        foreach (array_diff($want, $have) as $pid) {
+            insert('property_features', ['property_id' => $pid, 'feature' => $feature, 'created_at' => now()]);
+            log_activity('feature.property_added', ['property_id' => $pid, 'meta' => ['feature' => $feature]]);
+        }
+        foreach (array_diff($have, $want) as $pid) {
+            q('DELETE FROM property_features WHERE property_id = ? AND feature = ?', [$pid, $feature]);
+            log_activity('feature.property_removed', ['property_id' => $pid, 'meta' => ['feature' => $feature]]);
+        }
+        db()->commit();
+    } catch (Throwable $e) {
+        db()->rollBack();
+        throw $e;
+    }
+}

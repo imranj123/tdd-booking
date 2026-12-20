@@ -39,7 +39,7 @@ if (is_post()) {
             $data['logo_path'] = $newLogo;
         }
         update_current_property($data);
-        log_activity('branding.updated', ['property_id' => tenant_id(), 'meta' => ['logo_changed' => (bool)$newLogo] + $data]);
+        log_activity('branding.updated', ['property_id' => tenant_id(), 'meta' => ['logo_changed' => (bool)$newLogo, 'changes' => change_set($p, array_diff_key($data, ['logo_path' => 1]))]]);
         flash('Branding saved.');
         redirect('/dashboard/settings/branding');
     }

@@ -20,7 +20,7 @@ if (is_post()) {
         $data = ['languages' => implode(',', array_unique(array_merge(['en'], $langs))), 'display_currencies' => implode(',', $curs)];
         foreach (['seo_title', 'seo_description', 'video_url', 'ga4_id', 'meta_pixel_id'] as $f) $data[$f] = $v[$f] !== '' ? $v[$f] : null;
         update_current_property($data);
-        log_activity('settings.updated', ['property_id' => $pid, 'entity_type' => 'property', 'entity_id' => $pid, 'meta' => ['section' => 'Website & SEO', 'fields' => array_keys(array_filter($data, fn($x, $k) => (string)$x !== (string)$p[$k], ARRAY_FILTER_USE_BOTH))]]);
+        log_activity('settings.updated', ['property_id' => $pid, 'entity_type' => 'property', 'entity_id' => $pid, 'meta' => ['section' => 'Website & SEO', 'fields' => array_keys(change_set($p, $data)), 'changes' => change_set($p, $data)]]);
         flash('Saved.');
         redirect('/dashboard/settings/website');
     }

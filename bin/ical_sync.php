@@ -4,5 +4,4 @@ declare(strict_types=1);
 // Imports every active OTA calendar (Booking.com, Airbnb, ...) that wasn't read in the last 15 minutes.
 if (PHP_SAPI !== 'cli') exit;
 require dirname(__DIR__) . '/lib/bootstrap.php';
-[$n, $failed] = ical_sync_due();
-echo date('c') . " iCal: $n calendars checked, $failed failed\n";
+echo date('c') . ' ' . run_ical_job() . "\n";

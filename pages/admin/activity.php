@@ -14,6 +14,7 @@ $total = (int)val("SELECT COUNT(*) FROM activity_logs a WHERE $w", $args);
 $list = rows("SELECT a.*, u.name AS user_name, u.email AS user_email, p.name AS property_name
               FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN properties p ON p.id = a.property_id
               WHERE $w ORDER BY a.id DESC LIMIT $perPage OFFSET " . (($page - 1) * $perPage), $args);
+$changedIds = array_flip(activity_changed_ids($list));
 $properties = rows('SELECT id, name FROM properties ORDER BY name');
 $pages = max(1, (int)ceil($total / $perPage));
 $link = fn(int $p) => '/admin/activity?' . http_build_query(array_filter(['property_id' => $pid ?: null, 'action' => $action ?: null, 'page' => $p > 1 ? $p : null]));
@@ -38,7 +39,7 @@ page_head('Activity log', number_format($total) . ' entries');
   <?php foreach ($list as $a): ?>
     <tr>
       <td class="nowrap"><?= h(nice_datetime($a['created_at'])) ?></td>
-      <td><code><?= h($a['action']) ?></code></td>
+      <td><code><?= h($a['action']) ?></code><?= isset($changedIds[(int)$a['id']]) ? '<br>' . badge('Changed outside the app', 'err') : '' ?></td>
       <td><?= $a['user_name'] ? h($a['user_name']) . '<br><small class="muted">' . h($a['user_email']) . '</small>' : '<span class="muted">—</span>' ?></td>
       <td><?= $a['property_name'] ? '<a href="/admin/properties/' . (int)$a['property_id'] . '">' . h($a['property_name']) . '</a>' : '<span class="muted">—</span>' ?></td>
       <td class="small"><?= $a['entity_type'] ? h($a['entity_type'] . ' #' . $a['entity_id']) . '<br>' : '' ?><?= $a['meta'] ? '<code class="meta">' . h($a['meta']) . '</code>' : '' ?></td>

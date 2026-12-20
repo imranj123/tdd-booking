@@ -169,6 +169,7 @@ function handle_photo_post(string $table, int $propertyId, array $set): void
     if ($do === 'photo_order') {
         $ids = $_POST['order'] ?? [];
         if (is_array($ids)) save_order($table, $propertyId, $ids, ltrim($setWhere, ' AND'), $setArgs);
+        log_activity('photos.changed', ['property_id' => $propertyId, 'meta' => $set + ['what' => 'order']]);
         flash('Photo order saved.');
         return;
     }
@@ -177,6 +178,7 @@ function handle_photo_post(string $table, int $propertyId, array $set): void
     if ($do === 'photo_alt') {
         $cat = isset(PHOTO_CATEGORIES[post('category')]) ? post('category') : null;
         q("UPDATE `$table` SET alt = ?, category = ? WHERE id = ? AND property_id = ?", [mb_substr(post('alt'), 0, 255) ?: null, $cat, $photo['id'], $propertyId]);
+        log_activity('photos.changed', ['property_id' => $propertyId, 'meta' => $set + ['what' => 'description', 'photo_id' => (int)$photo['id']]]);
         flash('Description saved.');
     } elseif ($do === 'photo_delete') {
         q("DELETE FROM `$table` WHERE id = ? AND property_id = ?", [$photo['id'], $propertyId]);
@@ -186,6 +188,7 @@ function handle_photo_post(string $table, int $propertyId, array $set): void
     } elseif ($do === 'photo_cover') {
         $ids = array_column(rows("SELECT id FROM `$table` WHERE property_id = ?$setWhere ORDER BY sort_order, id", [$propertyId, ...$setArgs]), 'id');
         save_order($table, $propertyId, array_merge([(int)$photo['id']], $ids), ltrim($setWhere, ' AND'), $setArgs);
+        log_activity('photos.changed', ['property_id' => $propertyId, 'meta' => $set + ['what' => 'cover', 'photo_id' => (int)$photo['id']]]);
         flash('Cover photo set.');
     } else {
         abort(400);

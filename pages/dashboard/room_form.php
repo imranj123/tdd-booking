@@ -26,7 +26,7 @@ if (is_post()) {
                 $rateFields = ['base_rate', 'extra_adult_rate', 'extra_child_rate'];
                 $changes = [];
                 foreach ($rateFields as $f) if ((string)$rt[$f] !== (string)$data[$f]) $changes[$f] = ['from' => $rt[$f], 'to' => $data[$f]];
-                log_activity($changes ? 'rates.base_changed' : 'room_type.updated', ['property_id' => $pid, 'entity_type' => 'room_type', 'entity_id' => (int)$rt['id'], 'meta' => ['name' => $data['name']] + $changes]);
+                log_activity($changes ? 'rates.base_changed' : 'room_type.updated', ['property_id' => $pid, 'entity_type' => 'room_type', 'entity_id' => (int)$rt['id'], 'meta' => ['name' => $data['name']] + $changes + ['changes' => array_diff_key(change_set($rt, $data), array_flip($rateFields))]]);
                 flash('Saved.');
                 redirect($self);
             }

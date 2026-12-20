@@ -14,8 +14,8 @@ if (is_post()) {
     if (!$errors) {
         if ($property) {
             update_where('properties', $data, 'id = ?', [$id]);
-            $changed = array_keys(array_filter($data, fn($v, $k) => (string)$v !== (string)$property[$k], ARRAY_FILTER_USE_BOTH));
-            log_activity('property.updated', ['property_id' => $id, 'entity_type' => 'property', 'entity_id' => $id, 'meta' => ['fields' => $changed]]);
+            $changes = change_set($property, $data);
+            log_activity('property.updated', ['property_id' => $id, 'entity_type' => 'property', 'entity_id' => $id, 'meta' => ['fields' => array_keys($changes), 'changes' => $changes]]);
             flash('Property saved.');
         } else {
             $id = insert('properties', $data + ['created_at' => now(), 'updated_at' => now()]);

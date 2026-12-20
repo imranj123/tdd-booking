@@ -45,7 +45,8 @@ front_desk can't change settings, payments or team. Only owners manage the team.
 - Gateway secret keys are stored together as one JSON object encrypted with `encrypt_secret()` (AES-256-GCM,
   `APP_KEY`, bound to property + provider); read them only with `gateway_secrets()`. Never log, display or return them. Never change `APP_KEY` once secrets are saved.
 - All forms POST with `csrf_field()`; the router checks CSRF centrally. Escape output with `h()`.
-- Log meaningful actions with `log_activity()`. Never put secrets or passwords in `meta`.
+- Log meaningful actions with `log_activity()`; for edits add `'changes' => change_set($before, $after)`. Never put secrets or passwords in `meta`.
+  Never update or delete entries (only `clean_activity_log`). To show a new action to owners, add it to `ACTIVITY_GROUPS`.
 
 ## Deploy
 - Push to `staging` → tests → FTPS to booking-staging → migrations. Push to `main` → same for live.
@@ -153,6 +154,13 @@ Theme for every screen, including the future guest booking pages:
 - Convert an OTA block into a booking: `ical_convert_event()` → source `ota` + `bookings.ota_channel`, paid, counts in revenue; plans'
   `commission_sources` can never include `ota`. Plain OTA blocks count as occupied nights (`stats_daily.ota_nights`) when
   `properties.report_ota_blocks_occupied`.
+
+## Operations (Phase 1)
+- Feature flags: `FEATURES` in `lib/features.php`, switched on /admin/features (off, chosen properties, everyone). Every new feature starts behind one:
+  route option `'feature' => 'name'`, or `feature_on('name', $propertyId)`. First one: `owner_activity_log` → `/dashboard/activity` (perm `activity.view`).
+- Jobs run through `track_job()` (`lib/health.php`), recorded in `job_runs`. Put new work in a `$step(...)` so one failure never stops the rest; new jobs go in `JOBS`.
+- `/admin/health` = `health_checks()`; a "bad" check emails super admins once, then daily (`send_health_alerts`). Public `/_system/health` answers 200 ok or 503 problem,
+  nothing else, for an outside uptime monitor.
 
 ## Not built yet
 Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA channel-manager APIs (only iCal).

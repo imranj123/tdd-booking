@@ -16,6 +16,7 @@ $counts = [
     'Bookings' => (int)val('SELECT COUNT(*) FROM bookings WHERE property_id = ?', [$id]),
 ];
 $activity = rows('SELECT a.*, u.name AS user_name FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id WHERE a.property_id = ? ORDER BY a.id DESC LIMIT 8', [$id]);
+$features = array_filter(array_keys(FEATURES), fn($f) => feature_on($f, $id));
 $publicUrl = app_url('/' . $p['slug']);
 
 layout_start($p['name'], ['zone' => 'admin', 'active' => '/admin/properties']);
@@ -35,6 +36,7 @@ page_head($p['name'], PROPERTY_TYPES[$p['type']] . ' · ' . trim($p['city'] . ',
         <div><dt>Taxes</dt><dd>VAT <?= pct($p['vat_percent']) ?> · Service <?= pct($p['service_charge_percent']) ?></dd></div>
         <div><dt>Deposit</dt><dd><?= h(deposit_summary($p)) ?></dd></div>
         <div><dt>Payments</dt><dd><?php if (!$gws): ?><span class="muted">Not set up</span><?php else: foreach ($gws as $g): ?><?= badge((PAYMENT_GATEWAYS[$g['provider']]['name'] ?? $g['provider']) . ($g['is_enabled'] ? ($g['mode'] === 'sandbox' && (PAYMENT_GATEWAYS[$g['provider']]['modes'] ?? false) ? ' · test' : ' · on') : ' · off'), $g['is_enabled'] ? 'ok' : '') ?> <?php endforeach; endif; ?></dd></div>
+        <div><dt>New features</dt><dd><?= $features ? h(implode(', ', array_map(fn($f) => FEATURES[$f]['name'], $features))) : '<span class="muted">None</span>' ?> <a class="small" href="/admin/features">Change</a></dd></div>
         <?php foreach ($counts as $k => $n): ?><div><dt><?= h($k) ?></dt><dd><?= $n ?></dd></div><?php endforeach; ?>
       </dl>
     </section>

@@ -28,7 +28,7 @@ function admin_nav(): array
 {
     return [
         'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/billing', 'Billing', 'card']],
-        'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity']],
+        'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity'], ['/admin/features', 'Features', 'settings'], ['/admin/health', 'System health', 'activity']],
     ];
 }
 
@@ -37,6 +37,7 @@ function dashboard_nav(): array
     $account = [];
     if (can('settings.edit') || can('payments.edit')) $account[] = ['/dashboard/settings', 'Settings', 'settings'];
     $account[] = ['/dashboard/team', 'Team', 'users'];
+    if (can('activity.view') && feature_on('owner_activity_log', tenant_id())) $account[] = ['/dashboard/activity', 'Activity', 'activity'];
     return [
         'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
         'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag'], ['/dashboard/promotions', 'Promotions', 'tag'], ['/dashboard/addons', 'Add-ons', 'card']], can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', 'TDD billing', 'card']] : []),
@@ -182,8 +183,8 @@ function property_settings_form(string $title, array $names, string $path, strin
         [$data, $errors] = validate_property($names, $_POST, (int)$p['id']);
         if (!$errors) {
             update_current_property($data);
-            $changed = array_keys(array_filter($data, fn($v, $k) => (string)$v !== (string)$p[$k], ARRAY_FILTER_USE_BOTH));
-            log_activity('settings.updated', ['property_id' => tenant_id(), 'entity_type' => 'property', 'entity_id' => tenant_id(), 'meta' => ['section' => $title, 'fields' => $changed]]);
+            $changes = change_set($p, $data);
+            log_activity('settings.updated', ['property_id' => tenant_id(), 'entity_type' => 'property', 'entity_id' => tenant_id(), 'meta' => ['section' => $title, 'fields' => array_keys($changes), 'changes' => $changes]]);
             flash('Saved.');
             redirect($path);
         }
