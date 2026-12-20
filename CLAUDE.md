@@ -177,5 +177,10 @@ Theme for every screen, including the future guest booking pages:
   `users.is_demo` = view-only (POSTs are refused in the router) and limited to demo properties. `reset_demo_property()` refuses any property that isn't a demo.
   New platform-wide totals, emails or payment code must leave out `is_demo`.
 
+## Pilot (Phase 3)
+- Two-step sign-in: `lib/twostep.php`, `/account/two-step`, for anyone, off until they set it up. Every way to sign in goes through `begin_login()`; never call
+  `login_user()` from a page (the demo login is the one exception). App codes and recovery codes work once; secret encrypted, recovery codes hashed. Lost phone and codes: `php bin/two_step_off.php EMAIL`.
+- Booking pace: `save_booking_pace()` writes `booking_pace_daily` every night after the stats. It can't be rebuilt, so never clean it up or change old days. No screen uses it yet.
+
 ## Not built yet
 Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA channel-manager APIs (only iCal).

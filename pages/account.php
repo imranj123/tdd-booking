@@ -47,4 +47,6 @@ page_head('My account');
   <?= field('current_password', ['label' => 'Current password (to confirm any change)', 'type' => 'password', 'required' => true, 'autocomplete' => 'current-password'], null, $errors['current_password'] ?? null) ?>
   <div class="form-actions"><button class="btn pri" type="submit">Save</button><a class="btn ghost" href="<?= h(home_path_for($u)) ?>">Back</a></div>
 </form>
+<section class="card narrow-left"><div class="card-head"><h2>Two-step sign-in</h2><?= two_step_on($u) ? badge('On', 'ok') : badge('Off') ?></div>
+  <p class="muted">Ask for a code from your phone as well as your password.</p><a class="btn" href="/account/two-step"><?= two_step_on($u) ? 'Change' : 'Set it up' ?></a></section>
 <?php layout_end();

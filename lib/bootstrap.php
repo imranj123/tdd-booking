@@ -47,5 +47,6 @@ require __DIR__ . '/health.php';
 require __DIR__ . '/layout.php';
 require __DIR__ . '/http.php';
 require __DIR__ . '/migrator.php';
+require __DIR__ . '/twostep.php';
 require __DIR__ . '/seed.php';
 require __DIR__ . '/demo.php';

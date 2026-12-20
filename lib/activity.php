@@ -67,7 +67,7 @@ function change_set(array $before, array $after): array
 
 // Routine entries go after a year and older IP addresses are cleared. Bookings, money, prices, settings and team changes stay.
 // The login limit only looks at the last minutes, so this never affects it.
-const ACTIVITY_ROUTINE = ['auth.login', 'auth.logout', 'auth.login_failed', 'auth.password_reset_requested', 'dashboard.switched', 'dashboard.switch_denied',
+const ACTIVITY_ROUTINE = ['auth.login', 'auth.logout', 'auth.login_failed', 'auth.code_failed', 'auth.password_reset_requested', 'dashboard.switched', 'dashboard.switch_denied',
     'ical.imported', 'ical.import_failed', 'fx.refresh_failed', 'payment.unknown_order', 'payment.invalid_notification'];
 
 function clean_activity_log(int $limit = 5000): int

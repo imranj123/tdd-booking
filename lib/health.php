@@ -60,6 +60,7 @@ function run_daily_jobs(): string
     return track_job('daily', function (callable $step): string {
         $step('demo reset', fn() => reset_demo_properties());
         $s = $step('reports', fn() => stats_rebuild_all());
+        $step('booking pace', fn() => save_booking_pace_all());
         $fx = $step('exchange rates', fn() => refresh_exchange_rates());
         $n = $step('statements', fn() => generate_all_statements());
         $chk = $step('payment checks', fn() => reconcile_all());
@@ -148,6 +149,7 @@ function health_checks(): array
     $count('payment_checks', 'Payments to check', (int)val("SELECT COUNT(*) FROM reconciliation_items WHERE status = 'open'"), 'need a look.', '/admin/payment-checks');
     $count('statements', 'Failed statements, last 2 days', (int)val("SELECT COUNT(DISTINCT property_id) FROM activity_logs WHERE action = 'statement.failed' AND created_at >= ?", [$ago(2880)]), 'property statement(s) could not be made.', '/admin/activity?action=statement.failed');
 
+    $count('two_step', 'Super admins without two-step sign-in', (int)val('SELECT COUNT(*) FROM users WHERE is_super_admin = 1 AND totp_enabled_at IS NULL'), 'can sign in with only a password. Each person sets it up under My account.', '/account/two-step');
     $fx = val('SELECT MAX(fetched_at) FROM exchange_rates');
     $old = !$fx || strtotime($fx) < time() - 3 * 86400;
     $out['rates'] = ['Exchange rates', $old ? 'warn' : 'ok', $fx ? 'Last updated ' . nice_datetime($fx) . '.' : 'Never fetched. Converted prices are hidden.', null];

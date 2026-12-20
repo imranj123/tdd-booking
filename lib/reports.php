@@ -135,6 +135,37 @@ function stats_rebuild_all(): int
     return $n;
 }
 
+/**
+ * Saves what is booked today for the next 365 nights, from stats_daily (rebuilt just before). Comparing these pictures later shows
+ * how early bookings come in. Running again on the same day replaces that day's picture; older ones are never touched.
+ */
+function save_booking_pace(array $p): void
+{
+    $pid = (int)$p['id'];
+    $today = property_today($p);
+    $pdo = db();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+        q('DELETE FROM booking_pace_daily WHERE property_id = ? AND taken_on = ?', [$pid, $today]);
+        q('INSERT INTO booking_pace_daily (property_id, taken_on, stay_date, units_available, nights_sold, ota_nights, room_revenue, currency)
+            SELECT property_id, ?, date, SUM(units_available), SUM(nights_sold), SUM(ota_nights), SUM(room_revenue), ? FROM stats_daily
+            WHERE property_id = ? AND date >= ? AND date < ? GROUP BY property_id, date HAVING SUM(nights_sold) > 0 OR SUM(ota_nights) > 0 OR date = ?',
+            [$today, $p['currency'], $pid, $today, add_days($today, 365), $today]);
+        if ($own) $pdo->commit();
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+function save_booking_pace_all(): int
+{
+    $list = rows("SELECT * FROM properties WHERE status = 'active' AND is_demo = 0 ORDER BY id");
+    foreach ($list as $p) save_booking_pace($p);
+    return count($list);
+}
+
 // Makes sure every night of the range has stats (fills gaps, e.g. old periods never rebuilt).
 function stats_ensure(int $pid, string $from, string $toExclusive): void
 {

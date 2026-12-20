@@ -11,8 +11,8 @@ function &ctx(): array
     return $GLOBALS['__ctx'];
 }
 
-// Changes whenever the password changes, so old sessions end after a reset.
-function pw_fingerprint(array $u): string { return substr(hash('sha256', (string)$u['password_hash']), 0, 16); }
+// Changes whenever the password changes or two-step sign-in is switched on or off, so old sessions end.
+function pw_fingerprint(array $u): string { return substr(hash('sha256', $u['password_hash'] . (empty($u['totp_enabled_at']) ? '' : '|' . $u['totp_enabled_at'])), 0, 16); }
 
 function current_user(): ?array
 {
@@ -35,6 +35,7 @@ function is_super_admin(): bool { return (bool)(current_user()['is_super_admin']
 
 function home_path_for(array $u): string { return $u['is_super_admin'] ? '/admin' : '/dashboard'; }
 
+// Signs in without asking for a second step: pages use begin_login() (lib/twostep.php).
 function login_user(array $u, bool $remember = false): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) session_regenerate_id(true);

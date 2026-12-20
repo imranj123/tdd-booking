@@ -1,0 +1,168 @@
+<?php
+declare(strict_types=1);
+
+// Phase 3: two-step sign-in and the nightly booking pace picture.
+
+const P3_PASS = 'correct-horse-battery';
+// Switches two-step on for a user. Returns [secret, recovery codes].
+function p3_on(array $u): array
+{
+    $secret = new_totp_secret();
+    $codes = enable_two_step($u, $secret, totp_code($secret, totp_step()));
+    q('UPDATE users SET totp_last_step = 0 WHERE id = ?', [$u['id']]);
+    return [$secret, $codes];
+}
+function p3_login(array $u, array $o = []): array { return http('POST', '/login', $o + ['email' => $u['email'], 'password' => P3_PASS]); }
+function p3_signed_in(): bool { return http('GET', '/account')['status'] === 200; }
+
+function test_totp_codes_match_the_published_examples(): void
+{
+    $s = base32_encode_bytes('12345678901234567890');
+    assert_eq('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', $s);
+    foreach ([59 => '287082', 1111111109 => '081804', 1234567890 => '005924', 20000000000 => '353130'] as $t => $code) assert_eq($code, totp_code($s, intdiv($t, 30)));
+    $b = random_bytes(20);
+    assert_eq($b, base32_decode_text(base32_encode_bytes($b)));
+}
+
+function test_two_step_is_set_up_from_my_account(): void
+{
+    $u = op_admin();
+    act_as($u);
+    assert_eq('warn', health_checks()['two_step'][1]);
+    http('POST', '/account/two-step', ['do' => 'start', 'current_password' => 'wrong']);
+    assert_true(empty($_SESSION['totp_new']), 'needs the password');
+    http('POST', '/account/two-step', ['do' => 'start', 'current_password' => P3_PASS]);
+    $page = http('GET', '/account/two-step')['body'];
+    assert_true(preg_match('/secret=([A-Z2-7]{32})&amp;/', $page, $m) === 1, 'key is shown');
+    assert_not_contains($m[1], (string)$_SESSION['totp_new'], 'the key is encrypted in the session');
+    $wrong = totp_code($m[1], totp_step() + 50);
+    assert_contains('isn&#039;t right', http('POST', '/account/two-step', ['do' => 'confirm', 'code' => $wrong])['body']);
+    assert_false(two_step_on(row('SELECT * FROM users WHERE id = ?', [$u['id']])));
+    $res = http('POST', '/account/two-step', ['do' => 'confirm', 'code' => totp_code($m[1], totp_step())]);
+    assert_eq(10, preg_match_all('/[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}/', $res['body'], $c));
+    assert_true(p3_signed_in(), 'this device stays signed in');
+    assert_not_contains($c[0][0], http('GET', '/account/two-step')['body'], 'codes are shown once');
+    $saved = row('SELECT * FROM users WHERE id = ?', [$u['id']]);
+    assert_not_contains($m[1], (string)$saved['totp_secret']);
+    assert_eq(0, (int)val('SELECT COUNT(*) FROM activity_logs WHERE meta LIKE ?', ['%' . $m[1] . '%']));
+    assert_eq('ok', health_checks()['two_step'][1]);
+}
+
+function test_password_alone_does_not_sign_in_when_two_step_is_on(): void
+{
+    $u = op_admin();
+    [$secret] = p3_on($u);
+    assert_eq('/login/code', p3_login($u, ['next' => '/admin/health'])['location']);
+    assert_false(p3_signed_in());
+    assert_status(302, http('GET', '/admin'));
+    assert_status(200, http('GET', '/login/code'));
+    assert_contains('right', http('POST', '/login/code', ['code' => totp_code($secret, totp_step() + 50)])['body']);
+    assert_false(p3_signed_in());
+    $code = totp_code($secret, totp_step());
+    assert_eq('/admin/health', http('POST', '/login/code', ['code' => substr($code, 0, 3) . ' ' . substr($code, 3)])['location']);
+    assert_true(p3_signed_in());
+    http('POST', '/logout');
+    p3_login($u);
+    http('POST', '/login/code', ['code' => $code]);
+    assert_false(p3_signed_in(), 'the same code never works twice');
+}
+
+function test_recovery_codes_work_once_and_only_for_their_owner(): void
+{
+    $u = op_admin();
+    [, $codes] = p3_on($u);
+    $other = make_user();
+    p3_on($other);
+    p3_login($other);
+    http('POST', '/login/code', ['code' => $codes[0]]);
+    assert_false(p3_signed_in());
+    foreach ([[$codes[0], true], [$codes[0], false], [strtoupper($codes[1]), true]] as [$c, $ok]) {
+        act_as(null);
+        p3_login($u);
+        http('POST', '/login/code', ['code' => $c]);
+        assert_eq($ok, p3_signed_in());
+    }
+}
+
+function test_two_step_limits_guesses_and_time(): void
+{
+    $u = op_admin();
+    [$secret] = p3_on($u);
+    p3_login($u);
+    for ($i = 0; $i < TWO_STEP_TRIES; $i++) http('POST', '/login/code', ['code' => 'nope']);
+    assert_contains('Too many wrong codes', http('POST', '/login/code', ['code' => totp_code($secret, totp_step())])['body']);
+    assert_false(p3_signed_in());
+    q("DELETE FROM activity_logs WHERE action = 'auth.code_failed'");
+    $_SESSION['two_step']['until'] = time() - 1;
+    assert_eq('/login', http('POST', '/login/code', ['code' => totp_code($secret, totp_step())])['location']);
+    assert_false(p3_signed_in());
+    assert_eq('/login', http('GET', '/login/code')['location'], 'no password yet');
+}
+
+function test_password_reset_does_not_skip_the_second_step(): void
+{
+    $u = op_admin();
+    [$secret] = p3_on($u);
+    $new = 'another-long-password';
+    $res = http('POST', '/reset-password', ['token' => create_password_token((int)$u['id'], 'reset'), 'password' => $new, 'password_confirm' => $new]);
+    assert_eq('/login/code', $res['location']);
+    assert_false(p3_signed_in());
+    http('POST', '/login/code', ['code' => totp_code($secret, totp_step())]);
+    assert_true(p3_signed_in());
+}
+
+function test_switching_two_step_on_or_off_ends_other_sessions(): void
+{
+    $u = op_admin();
+    act_as($u);
+    $old = $_SESSION;
+    q("UPDATE users SET remember_token = 'x' WHERE id = ?", [$u['id']]);
+    [$secret] = p3_on($u);
+    assert_eq(null, val('SELECT remember_token FROM users WHERE id = ?', [$u['id']]));
+    $_SESSION = $old;
+    assert_false(p3_signed_in());
+    act_as($u);
+    http('POST', '/account/two-step', ['do' => 'off', 'current_password' => P3_PASS, 'code' => 'nope']);
+    http('POST', '/account/two-step', ['do' => 'off', 'current_password' => 'wrong', 'code' => totp_code($secret, totp_step())]);
+    assert_true(two_step_on(row('SELECT * FROM users WHERE id = ?', [$u['id']])), 'needs both');
+    $GLOBALS['__mail'] = [];
+    http('POST', '/account/two-step', ['do' => 'off', 'current_password' => P3_PASS, 'code' => totp_code($secret, totp_step())]);
+    assert_false(two_step_on(row('SELECT * FROM users WHERE id = ?', [$u['id']])));
+    assert_true(p3_signed_in());
+    assert_eq(1, count($GLOBALS['__mail']));
+    act_as(null);
+    assert_eq('/admin', p3_login($u)['location'], 'password only again');
+}
+
+function test_booking_pace_keeps_each_day_and_each_property_apart(): void
+{
+    [$p, $rt] = rep_fixture();
+    $b = p0_stay($p, $rt);
+    $other = make_property();
+    make_property(['status' => 'draft']);
+    stats_rebuild_all();
+    $today = property_today($p);
+    q('INSERT INTO booking_pace_daily (property_id, taken_on, stay_date, nights_sold, currency) VALUES (?, ?, ?, 9, ?)', [$p['id'], add_days($today, -1), $b['check_in'], 'LKR']);
+    assert_eq(2, save_booking_pace_all(), 'drafts are left out');
+    save_booking_pace_all();
+    $get = fn() => rows('SELECT * FROM booking_pace_daily WHERE property_id = ? AND taken_on = ? ORDER BY stay_date', [$p['id'], $today]);
+    $rows = $get();
+    assert_eq([$today, $b['check_in']], array_column($rows, 'stay_date'), 'today and the booked night, once');
+    assert_eq([0, 1], array_map('intval', array_column($rows, 'nights_sold')));
+    assert_true((float)$rows[1]['room_revenue'] > 0);
+    assert_eq(0, (int)val('SELECT COALESCE(SUM(nights_sold), 0) FROM booking_pace_daily WHERE property_id = ?', [$other['id']]));
+    cancel_booking($b, 'guest', 'x');
+    stats_rebuild_all();
+    save_booking_pace_all();
+    assert_eq([$today], array_column($get(), 'stay_date'), 'the same day is replaced');
+    assert_eq(9, (int)val('SELECT nights_sold FROM booking_pace_daily WHERE property_id = ? AND taken_on = ?', [$p['id'], add_days($today, -1)]), 'earlier days stay');
+}
+
+function test_nightly_job_saves_booking_pace(): void
+{
+    [$p, $rt] = rep_fixture();
+    p0_stay($p, $rt);
+    run_daily_jobs();
+    assert_eq('ok', val("SELECT status FROM job_runs WHERE job = 'daily' ORDER BY id DESC LIMIT 1"));
+    assert_eq(2, (int)val('SELECT COUNT(*) FROM booking_pace_daily WHERE property_id = ?', [$p['id']]));
+}

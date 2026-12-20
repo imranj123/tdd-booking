@@ -14,9 +14,9 @@ if ($token && is_post()) {
         set_user_password((int)$token['user_id'], $pass);
         log_activity($purpose === 'invite' ? 'auth.invite_accepted' : 'auth.password_reset', ['user_id' => (int)$token['user_id']]);
         $user = row('SELECT * FROM users WHERE id = ?', [$token['user_id']]);
-        login_user($user);
+        $to = begin_login($user);
         flash($purpose === 'invite' ? 'Welcome! Your password is set.' : 'Your password has been changed.');
-        redirect(home_path_for($user));
+        redirect($to);
     }
 }
 

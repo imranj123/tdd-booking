@@ -16,8 +16,7 @@ if (is_post()) {
                 q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), $user['id']]);
                 $user = row('SELECT * FROM users WHERE id = ?', [$user['id']]);
             }
-            login_user($user, post('remember') === '1');
-            redirect(safe_path(post('next')) ?? home_path_for($user));
+            redirect(begin_login($user, post('remember') === '1', safe_path(post('next'))));
         }
         log_activity('auth.login_failed', ['user_id' => $user['id'] ?? null, 'meta' => ['email' => $email]]);
         $err = $user && !$user['password_hash']
