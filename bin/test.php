@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // Test runner (no PHPUnit, no Composer).  php bin/test.php [filter]
+// TEST_SHARD=1/4 runs every 4th test only (CI runs the 4 parts at once, each with its own database).
 // Needs a MySQL database whose name ends in _test. All its tables are dropped and rebuilt.
 if (PHP_SAPI !== 'cli') exit;
 
@@ -27,13 +28,21 @@ require dirname(__DIR__) . '/tests/helpers.php';
 $filter = $argv[1] ?? '';
 $pass = 0;
 $fail = [];
+$n = 0;
+[$shard, $shards] = array_map('intval', explode('/', getenv('TEST_SHARD') ?: '1/1')) + [1, 1];
+if ($shards < 1 || $shard < 1 || $shard > $shards) { fwrite(STDERR, "TEST_SHARD must look like 1/4.\n"); exit(2); }
+// Load every file first: test files share fixtures.
+$suites = [];
 foreach (glob(dirname(__DIR__) . '/tests/*Test.php') ?: [] as $file) {
     $before = get_defined_functions()['user'];
     require $file;
-    $tests = array_filter(array_diff(get_defined_functions()['user'], $before), fn($f) => str_starts_with($f, 'test_'));
-    echo basename($file, '.php') . "\n";
+    $suites[basename($file, '.php')] = array_filter(array_diff(get_defined_functions()['user'], $before), fn($f) => str_starts_with($f, 'test_'));
+}
+foreach ($suites as $suite => $tests) {
+    echo $suite . "\n";
     foreach ($tests as $t) {
         if ($filter !== '' && !str_contains($t, strtolower($filter))) continue;
+        if ($n++ % $shards !== $shard - 1) continue;
         reset_state();
         try {
             $t();

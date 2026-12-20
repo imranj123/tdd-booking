@@ -40,10 +40,23 @@ jobs:
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: '3306'
-          DB_NAME: tddbooking_test
           DB_USER: root
           DB_PASS: root
-        run: php bin/test.php
+        # Four parts at once. Each has its own database and its own copy of the code, so they can't affect each other.
+        run: |
+          pids=()
+          for i in 1 2 3 4; do
+            mysql -h 127.0.0.1 -uroot -proot -e "CREATE DATABASE tddbooking_${i}_test"
+            cp -r . "$RUNNER_TEMP/part$i"
+            (cd "$RUNNER_TEMP/part$i" && DB_NAME=tddbooking_${i}_test TEST_SHARD=$i/4 php bin/test.php) > "$RUNNER_TEMP/part$i.log" 2>&1 &
+            pids+=($!)
+          done
+          failed=0
+          for i in 1 2 3 4; do
+            wait "${pids[$((i-1))]}" || failed=1
+            echo "=== Part $i of 4"; cat "$RUNNER_TEMP/part$i.log"
+          done
+          exit $failed
 
   deploy:
     needs: test
