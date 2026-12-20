@@ -153,12 +153,12 @@ function add_user_to_property(int $propertyId, string $name, string $email, stri
         $link = invite_link(create_password_token((int)$user['id'], 'invite'));
         send_mail($email, 'You\'re invited to manage ' . $property['name'], mail_layout(
             'You\'re invited',
-            '<p>Hi ' . h($user['name']) . ',</p><p>You\'ve been added to <b>' . h($property['name']) . '</b> on TDD Booking as <b>' . h($roleLabel) . '</b>. Set your password to sign in. This link works for 7 days.</p>',
+            '<p>Hi ' . h($user['name']) . ',</p><p>You\'ve been added to <b>' . h($property['name']) . '</b> on ' . BRAND . ' as <b>' . h($roleLabel) . '</b>. Set your password to sign in. This link works for 7 days.</p>',
             'Set my password', $link));
     } else {
         send_mail($email, 'You now have access to ' . $property['name'], mail_layout(
             'New property access',
-            '<p>Hi ' . h($user['name']) . ',</p><p>You\'ve been added to <b>' . h($property['name']) . '</b> on TDD Booking as <b>' . h($roleLabel) . '</b>. Sign in with your existing password.</p>',
+            '<p>Hi ' . h($user['name']) . ',</p><p>You\'ve been added to <b>' . h($property['name']) . '</b> on ' . BRAND . ' as <b>' . h($roleLabel) . '</b>. Sign in with your existing password.</p>',
             'Sign in', app_url('/login')));
     }
     return [$user, $link];

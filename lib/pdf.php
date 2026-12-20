@@ -164,7 +164,7 @@ function booking_voucher_pdf(array $booking, array $property): string
         foreach (TinyPdf::wrap($v, 9.5, TinyPdf::W - 80) as $l) { if ($y > 800) break; $pdf->text(40, $y, $l, 9.5, false, '#333333'); $y += 13; }
         $y += 10;
     }
-    $pdf->text(40, 822, t('Booked online with {name}', ['name' => $property['name']]) . ' · powered by The Difference Digital', 8, false, '#888888');
+    $pdf->text(40, 822, t('Booked online with {name}', ['name' => $property['name']]) . ' · powered by ' . BRAND, 8, false, '#888888');
     return $pdf->output();
 }
 

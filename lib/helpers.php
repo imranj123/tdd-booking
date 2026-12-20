@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+// The product's name, shown to owners and guests. The company behind it (who gets paid) is The Difference Digital.
+const BRAND = 'Isthoppu';
+
 function h($v): string { return htmlspecialchars((string)($v ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function is_post(): bool { return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'; }
 function post(string $k, string $default = ''): string { $v = $_POST[$k] ?? $default; return is_string($v) ? trim($v) : $default; }

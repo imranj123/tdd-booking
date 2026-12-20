@@ -14,11 +14,12 @@ const ROLE_PERMS = [
 
 // Slugs that can never belong to a property (they are app paths).
 const RESERVED_SLUGS = ['admin', 'dashboard', 'login', 'logout', 'invite', 'account', 'forgot-password', 'reset-password',
-    'media', 'assets', 'api', 'book', 'booking', 'www', 'app', 'static', 'help', 'support', 'status', '_system'];
+    'media', 'assets', 'api', 'book', 'booking', 'www', 'app', 'static', 'help', 'support', 'status', '_system', 'demo'];
 
 // Every table that belongs to one property. Queries on these must filter by property_id.
 const TENANT_TABLES = ['property_domains', 'property_payment_gateways', 'property_users', 'room_types', 'units',
-    'room_type_photos', 'property_photos', 'room_type_amenities', 'rate_seasons', 'availability_blocks', 'bookings', 'booking_rooms', 'payments', 'booking_notes', 'email_log', 'stats_daily', 'statements', 'statement_lines', 'promotions', 'promotion_uses', 'addons', 'booking_addons', 'translations', 'calendar_connections', 'external_events', 'ical_conflicts', 'property_features'];
+    'room_type_photos', 'property_photos', 'room_type_amenities', 'rate_seasons', 'availability_blocks', 'bookings', 'booking_rooms', 'payments', 'booking_notes', 'email_log', 'stats_daily', 'statements', 'statement_lines', 'promotions', 'promotion_uses', 'addons', 'booking_addons', 'translations', 'calendar_connections', 'external_events', 'ical_conflicts', 'property_features',
+    'reconciliation_items', 'commission_disputes', 'dispute_messages', 'statement_payments', 'onboarding_progress'];
 
 /* ---------- Host / tenant resolution ---------- */
 
@@ -53,10 +54,12 @@ function property_for_slug(string $slug): ?array
 
 /* ---------- Dashboard tenant (from the logged-in user's selected property) ---------- */
 
+// The shared demo login only ever reaches demo properties, even if someone invites it to another one.
 function memberships(int $userId): array
 {
     return rows('SELECT p.id, p.name, p.slug, p.status, pu.role FROM property_users pu
-                 JOIN properties p ON p.id = pu.property_id WHERE pu.user_id = ? ORDER BY p.name', [$userId]);
+                 JOIN properties p ON p.id = pu.property_id JOIN users u ON u.id = pu.user_id
+                 WHERE pu.user_id = ? AND (u.is_demo = 0 OR p.is_demo = 1) ORDER BY p.name', [$userId]);
 }
 
 // Loads ctx property + role. Membership is re-checked on every request, so removing
@@ -92,7 +95,7 @@ function can(string $perm): bool { return in_array($perm, ROLE_PERMS[current_rol
 function user_can_open_property(array $u, int $propertyId): bool
 {
     if ($u['is_super_admin']) return (bool)val('SELECT id FROM properties WHERE id = ?', [$propertyId]);
-    return (bool)val('SELECT id FROM property_users WHERE user_id = ? AND property_id = ?', [$u['id'], $propertyId]);
+    return in_array($propertyId, array_map(fn($m) => (int)$m['id'], memberships((int)$u['id'])), true);
 }
 
 /* ---------- Tenant-scoped data access (dashboard code must use these) ---------- */

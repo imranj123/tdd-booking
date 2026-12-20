@@ -4,7 +4,7 @@ declare(strict_types=1);
 $plans = rows('SELECT pl.*, (SELECT COUNT(*) FROM properties p WHERE p.plan_id = pl.id) AS used_by FROM plans pl ORDER BY pl.is_active DESC, pl.name');
 
 layout_start('Plans', ['zone' => 'admin']);
-page_head('Plans', 'How TDD bills each property. Every booking records its value, so either model works later.', '<a class="btn pri" href="/admin/plans/new">New plan</a>');
+page_head('Plans', 'What each property pays. Every booking records its value, so either model works later.', '<a class="btn pri" href="/admin/plans/new">New plan</a>');
 ?>
 <?php if (!$plans): ?>
   <div class="card empty"><p>No plans yet. Billing is still undecided, so properties can stay on "No plan" for now.</p><p><a class="btn" href="/admin/plans/new">Create a plan</a></p></div>

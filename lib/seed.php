@@ -50,7 +50,7 @@ function seed_amenities(): void
 }
 
 // Returns the generated password, or null if a super admin with that email already exists.
-function seed_super_admin(string $email, string $name = 'TDD Admin'): ?string
+function seed_super_admin(string $email, string $name = 'Admin'): ?string
 {
     $email = mb_strtolower(trim($email));
     $u = row('SELECT * FROM users WHERE email = ?', [$email]);
@@ -65,14 +65,15 @@ function seed_super_admin(string $email, string $name = 'TDD Admin'): ?string
 }
 
 // Demo property "Serendib Hills Villa". Returns ['owner_email', 'password'] or null if it already exists.
-function seed_demo_property(string $ownerEmail = 'demo@thedifferencedigital.com'): ?array
+// $o replaces property fields (lib/demo.php uses it for the public demo).
+function seed_demo_property(string $ownerEmail = 'demo@thedifferencedigital.com', array $o = []): ?array
 {
-    if (val('SELECT id FROM properties WHERE slug = ?', ['serendib-hills'])) return null;
+    if (val('SELECT id FROM properties WHERE slug = ?', [$o['slug'] ?? 'serendib-hills'])) return null;
     seed_amenities();
     $pdo = db();
     $pdo->beginTransaction();
     try {
-        $pid = insert('properties', [
+        $pid = insert('properties', $o + [
             'name' => 'Serendib Hills Villa', 'slug' => 'serendib-hills', 'code' => 'SHV', 'type' => 'villa', 'status' => 'active',
             'email' => 'stay@serendibhills.example', 'phone' => '+94 77 123 4567', 'whatsapp' => '+94 77 123 4567',
             'address' => 'Passara Road', 'city' => 'Ella', 'district' => 'Badulla', 'country' => 'Sri Lanka',

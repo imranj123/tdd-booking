@@ -29,7 +29,7 @@ if (is_post()) {
 layout_start('Sign in');
 ?>
 <div class="card narrow auth">
-  <p class="eyebrow">TDD Booking</p>
+  <p class="eyebrow"><?= BRAND ?></p>
   <h1>Sign in</h1>
   <?php if ($err): ?><div class="flash err" role="alert"><?= h($err) ?></div><?php endif; ?>
   <form method="post" action="/login" class="form">

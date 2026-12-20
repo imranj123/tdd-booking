@@ -40,9 +40,15 @@ if (is_post()) {
             mark_statement_paid($st, post('reference'));
             flash('Marked as paid.');
             break;
+        case 'payment':
+            $amount = post('amount');
+            if (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount)) { flash('Enter the amount received.', 'err'); break; }
+            [$st2, $err] = record_statement_payment($st, $amount, post('reference'), post('paid_on'), $uid);
+            $err ? flash($err, 'err') : flash($st2['status'] === 'paid' ? 'Payment saved. The statement is fully paid.' : 'Payment saved.');
+            break;
         case 'void':
             if (post('reason') === '') { flash('Enter a reason.', 'err'); break; }
-            void_statement($st, post('reason'));
+            try { void_statement($st, post('reason')); } catch (RuntimeException $e) { if ($e instanceof PDOException) throw $e; flash($e->getMessage(), 'err'); break; }
             flash('Statement voided. To bill this month again, create a new statement below.');
             break;
     }
@@ -51,6 +57,8 @@ if (is_post()) {
 $lines = statement_lines($st);
 $plan = json_decode((string)$st['plan_snapshot'], true) ?: [];
 $cur = $st['currency'];
+$bal = statement_balance($st);
+$paidList = statement_payments($st);
 
 layout_start('Statement', ['zone' => 'admin']);
 page_head($st['number'] ?: 'Draft statement', $p['name'] . ' · ' . date('F Y', strtotime($st['period_month'] . '-01')) . ' · plan ' . ($plan['name'] ?? '—'),
@@ -71,7 +79,9 @@ $form = fn(string $do, string $inner, string $label, string $cls = '', string $c
   <?= $form('adjust', '<input name="amount" placeholder="Amount, e.g. -2500" aria-label="Amount"><input name="reason" placeholder="Reason" aria-label="Reason" maxlength="255">', 'Add adjustment') ?>
   <?= $form('issue', '', 'Issue and email to owner', 'pri', 'Issue this statement? It gets a number and can no longer be changed.') ?>
 <?php elseif ($st['status'] === 'issued'): ?>
-  <?= $form('paid', '<input name="reference" placeholder="Bank transfer reference" aria-label="Reference" maxlength="100">', 'Mark as paid', 'pri') ?>
+  <?php if ($bal['left'] > 0): ?><p>Left to pay: <b><?= h(money(from_cents($bal['left']), $cur)) ?></b><?= $bal['disputed'] ? ' · ' . h(money(from_cents($bal['disputed']), $cur)) . ' of this is in dispute' : '' ?></p>
+  <?= $form('payment', '<input name="amount" value="' . h(from_cents($bal['left'])) . '" inputmode="decimal" aria-label="Amount received"><input type="date" name="paid_on" value="' . h(date('Y-m-d')) . '" max="' . h(date('Y-m-d')) . '" aria-label="Date received"><input name="reference" placeholder="Bank transfer reference" aria-label="Reference" maxlength="100">', 'Save payment', 'pri') ?>
+  <?php else: ?><p class="small">Nothing to collect. If this is a credit, also add it to the property's next draft as an adjustment, because it doesn't carry over by itself.</p><?= $form('paid', '<input name="reference" placeholder="Note" aria-label="Reference" maxlength="100">', 'Close as settled', 'pri') ?><?php endif; ?>
 <?php endif; ?>
 <?php if ($st['status'] === 'void'): $live = statement_for_month((int)$p['id'], $st['period_month']); ?>
   <?php if ($live['status'] === 'void'): ?><p class="small muted">Nothing is billed for this month until you create a new statement.</p><?= $form('replace', '', 'Create a new statement', 'pri') ?>
@@ -81,12 +91,13 @@ $form = fn(string $do, string $inner, string $label, string $cls = '', string $c
   <details class="policy"><summary>Void this statement</summary><?= $form('void', '<input name="reason" placeholder="Reason" aria-label="Reason" maxlength="200">', 'Void', 'danger', 'Void this statement?') ?></details>
 <?php endif; ?>
 <?php if ($st['payment_reference']): ?><p class="small">Paid <?= h(nice_date($st['paid_at'])) ?> · ref <?= h($st['payment_reference']) ?></p><?php endif; ?>
+<?php if ($paidList): ?><ul class="feed"><?php foreach ($paidList as $x): ?><li><b><?= h(money($x['amount'], $cur)) ?></b> <span class="muted">· <?= h(nice_date($x['paid_on'])) ?> · <?= h($x['reference']) ?></span></li><?php endforeach; ?></ul><?php endif; ?>
 <?php if ($st['notes']): ?><p class="small muted"><?= nl2br(h($st['notes'])) ?></p><?php endif; ?>
 </section>
 <div class="table-wrap card"><table class="table">
   <thead><tr><th>Type</th><th>Booking</th><th>Description</th><th class="num">Base</th><th class="num">Rate</th><th class="num">Amount</th><th></th></tr></thead>
   <tbody><?php foreach ($lines as $l): ?><tr><td><?= h(STATEMENT_LINE_KINDS[$l['kind']]) ?></td><td><?= h($l['reference']) ?></td><td><?= h($l['description']) ?></td>
-    <td class="num"><?= $l['kind'] === 'manual' ? '' : h(money($l['base'], $cur)) ?></td><td class="num"><?= h(pct($l['rate'])) ?></td><td class="num"><?= h(money($l['amount'], $cur)) ?></td>
+    <td class="num"><?= in_array($l['kind'], ['manual', 'dispute'], true) ? '' : h(money($l['base'], $cur)) ?></td><td class="num"><?= h(pct($l['rate'])) ?></td><td class="num"><?= h(money($l['amount'], $cur)) ?></td>
     <td><?= $l['kind'] === 'manual' && $st['status'] === 'draft' ? $form('remove_line', '<input type="hidden" name="line" value="' . (int)$l['id'] . '">', 'Remove', 'ghost') : '' ?></td></tr><?php endforeach; ?>
   <?php if (!$lines): ?><tr><td colspan="7" class="muted">No commission lines.</td></tr><?php endif; ?></tbody>
 </table></div>

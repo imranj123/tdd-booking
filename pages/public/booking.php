@@ -66,10 +66,12 @@ $head = function (string $title, array $seo = []) use ($p, $T, $cur): void {
       <noscript><button class="btn sm" type="submit">OK</button></noscript>
     </form>
   </header>
+  <?php if (!empty($p['is_demo'])): ?><div class="flash info" role="status"><?= $T('This is a demo. Nothing is booked or charged, and your details are not kept.') ?></div>
+  <?php elseif ($p['status'] === 'draft'): ?><div class="flash warn" role="status">Private preview: only your team can see this page. Bookings made here are tests. Choose pay at property or a gateway in test mode, because a live gateway takes real money.</div><?php endif; ?>
 <?php };
 $GLOBALS['__g_home'] = $url();
 $foot = function () use ($p, $T): void { ?>
-  <footer class="public-foot"><?= $T('Secure booking with {name}', ['name' => $p['name']]) ?> · powered by <b>The Difference Digital</b></footer>
+  <footer class="public-foot"><?= $T('Secure booking with {name}', ['name' => $p['name']]) ?> · powered by <b><?= BRAND ?></b></footer>
 <?php layout_end(); };
 $steps = function (int $on) use ($T): void {
     echo '<ol class="steps" aria-label="' . $T('Booking steps') . '">';
@@ -84,11 +86,11 @@ $hidden = function (array $q): void {
 };
 
 if ($sub === 'sitemap.xml') {
-    if ($p['status'] !== 'active') abort(404);
+    if ($p['status'] !== 'active' || !empty($p['is_demo'])) abort(404);
     throw new Halt(200, sitemap_xml($p), ['Content-Type' => 'application/xml; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
 }
 
-// Closed for new online bookings (TDD statement overdue > 30 days and the platform setting is on). Existing guest links keep working.
+// Closed for new online bookings (statement overdue > 30 days and the platform setting is on). Existing guest links keep working.
 if (($sub === '' || $sub === 'details' || $sub === 'extras' || str_starts_with($sub, 'rooms/')) && booking_page_suspended($p)) {
     $head($p['name'], ['noindex' => true]); ?>
   <section class="card"><h1 class="g-title"><?= h($p['name']) ?></h1><p><?= $T('Online booking is not available right now. Please contact us directly to book.') ?></p><?php $contact(); ?></section>
@@ -212,8 +214,8 @@ if ($sub === 'details') {
         if (($v['accept'] ?? '') !== '1') $errors['accept'] = t('Please accept the terms and cancellation policy.');
         if (!$errors) {
             try {
-                $b = create_hold($p, $search, $sel, ['name' => $v['name'], 'email' => mb_strtolower($v['email']), 'phone' => '+' . $dial . ' ' . ltrim($num, '0'),
-                    'country' => $v['country'], 'special_requests' => ($v['special_requests'] ?? '') ?: null], 'website', ['addons' => $x['addons'], 'beds' => $x['beds'], 'visitor' => client_ip()]);
+                $b = create_hold($p, $search, $sel, !empty($p['is_demo']) ? demo_guest() : ['name' => $v['name'], 'email' => mb_strtolower($v['email']), 'phone' => '+' . $dial . ' ' . ltrim($num, '0'),
+                    'country' => $v['country'], 'special_requests' => ($v['special_requests'] ?? '') ?: null], 'website', ['addons' => $x['addons'], 'beds' => $x['beds'], 'visitor' => client_ip(), 'is_test' => $p['status'] === 'draft']);
                 redirect($url('/review/' . $b['manage_token']));
             } catch (HoldConflict $e) {
                 flash(t($e->getMessage()), 'err');

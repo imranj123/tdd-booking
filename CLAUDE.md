@@ -1,6 +1,8 @@
-# TDD Booking — project rules
+# Isthoppu — project rules (repo: tdd-booking)
 
 Multi-tenant booking engine for villas, hotels and attractions, run by The Difference Digital (TDD).
+The product name on every screen, email and PDF is the `BRAND` constant (lib/helpers.php). The Difference Digital is named only as the company that gets paid.
+Never rename: statement numbers `TDD-ST-…`, iCal UIDs `tdd-…@thedifferencedigital.com`, cookies.
 Platform: booking.thedifferencedigital.com (live) and booking-staging.thedifferencedigital.com (staging).
 Properties can also use their own domain (book.clientsite.com → CNAME to the platform).
 
@@ -161,6 +163,19 @@ Theme for every screen, including the future guest booking pages:
 - Jobs run through `track_job()` (`lib/health.php`), recorded in `job_runs`. Put new work in a `$step(...)` so one failure never stops the rest; new jobs go in `JOBS`.
 - `/admin/health` = `health_checks()`; a "bad" check emails super admins once, then daily (`send_health_alerts`). Public `/_system/health` answers 200 ok or 503 problem,
   nothing else, for an outside uptime monitor.
+
+## Money and setup (Phase 2)
+- Payment checks: `lib/reconcile.php`. `recon_find()` lists problems, `reconcile_property()` saves them in `reconciliation_items` (nightly, or "Check now").
+  It only records: no money moves, and no screen may suggest that we hold or refund it. `/admin/payment-checks`; owners behind `payment_checks`.
+- Statement payments: `record_statement_payment()` (part payments, `statement_payments`); `statement_balance()` is the one place that works out what is left or due now.
+  A statement that received money can't be voided. Reminders at 1, 7 and 21 days late (`send_statement_reminders`, feature `statement_reminders`).
+- Disputes: `lib/disputes.php`, feature `commission_disputes`. One per statement line. An agreed credit becomes a `dispute` line on the next statement in
+  `generate_statement`; later booking changes take agreed credits into account. A disputed amount is not chased while the dispute is open.
+- Setup guide: `lib/onboarding.php`, feature `setup_guide`, `/dashboard/setup`. Steps are worked out from real data and link to the normal screens. A draft property's
+  team can open `/{slug}` as a private preview (`property_preview`); bookings made there have `is_test = 1`: never billed, cancelled by `go_live()`.
+- Demo: `lib/demo.php`, `/admin/demo`, public `/demo` (off until switched on). `properties.is_demo` = no online gateways, emails, search, totals or statements;
+  `users.is_demo` = view-only (POSTs are refused in the router) and limited to demo properties. `reset_demo_property()` refuses any property that isn't a demo.
+  New platform-wide totals, emails or payment code must leave out `is_demo`.
 
 ## Not built yet
 Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA channel-manager APIs (only iCal).

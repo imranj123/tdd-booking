@@ -24,7 +24,7 @@ if (is_post()) {
         }
         try {
             [$user, $link] = add_user_to_property($pid, $name, $email, $role);
-            flash($link ? "Invite sent to $email." : "$email already had a TDD Booking account and has been added.");
+            flash($link ? "Invite sent to $email." : "$email already had an account and has been added.");
         } catch (RuntimeException $e) {
             $user = row('SELECT * FROM users WHERE email = ?', [$email]);
             $link = $user && !$user['password_hash'] ? invite_link(create_password_token((int)$user['id'], 'invite')) : null;

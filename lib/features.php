@@ -6,6 +6,10 @@ declare(strict_types=1);
 // 'feature' or feature_on(); hiding a menu link is not enough. Remove a flag once its feature is on for everyone.
 const FEATURES = [
     'owner_activity_log' => ['name' => 'Activity log for owners', 'about' => 'Owners and managers can see who changed what on their own property.'],
+    'setup_guide' => ['name' => 'Setup guide', 'about' => 'New properties get a step by step guide, a private preview of their booking page for a test booking, and a "ready to go live" button.'],
+    'payment_checks' => ['name' => 'Payment checks for owners', 'about' => 'Owners and managers see payments that need attention: not confirmed, wrong amount, chargebacks, cancelled with money kept.'],
+    'commission_disputes' => ['name' => 'Commission disputes', 'about' => 'Owners and managers can question a line on a statement. An agreed credit goes on the next statement.'],
+    'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];
 

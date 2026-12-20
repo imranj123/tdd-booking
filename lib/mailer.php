@@ -29,8 +29,8 @@ function mail_layout(string $title, string $bodyHtml, ?string $button = null, ?s
 {
     $btn = $button && $url ? '<p style="margin:28px 0"><a href="' . h($url) . '" style="background:#0E4A2F;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">' . h($button) . '</a></p><p style="color:#6b7280;font-size:13px">Or paste this link into your browser:<br>' . h($url) . '</p>' : '';
     return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;line-height:1.55">'
-        . '<p style="font-weight:700;color:#0E4A2F;margin:0 0 20px">TDD Booking</p><h1 style="font-size:20px;margin:0 0 12px">' . h($title) . '</h1>'
-        . $bodyHtml . $btn . '<p style="color:#9ca3af;font-size:12px;margin-top:32px">The Difference Digital · booking.thedifferencedigital.com</p></div>';
+        . '<p style="font-weight:700;color:#0E4A2F;margin:0 0 20px">' . BRAND . '</p><h1 style="font-size:20px;margin:0 0 12px">' . h($title) . '</h1>'
+        . $bodyHtml . $btn . '<p style="color:#9ca3af;font-size:12px;margin-top:32px">' . BRAND . ' by The Difference Digital</p></div>';
 }
 
 function smtp_send(string $to, string $subject, string $html, array $opts = []): void
@@ -88,7 +88,7 @@ function smtp_send(string $to, string $subject, string $html, array $opts = []):
         "--$boundary--",
     ]);
     $headers = [
-        'From: ' . $enc64((string)($opts['from_name'] ?? env('MAIL_FROM_NAME', 'TDD Booking'))) . " <$from>",
+        'From: ' . $enc64((string)($opts['from_name'] ?? env('MAIL_FROM_NAME', BRAND))) . " <$from>",
         "To: <$to>",
         'Subject: ' . $enc64($subject),
         'Date: ' . date('r'),

@@ -292,4 +292,5 @@ return array (
   'Your booking request has expired' => 'Срок вашего запроса на бронирование истёк',
   'The property did not confirm your request in time, so the dates were released. You are welcome to book again or contact the property.' => 'Объект не подтвердил ваш запрос вовремя, поэтому даты освобождены. Вы можете забронировать снова или связаться с объектом.',
   'You already have several unfinished bookings. Please finish one of them, wait a few minutes, or contact us.' => 'У вас уже есть несколько незавершённых бронирований. Завершите одно из них, подождите несколько минут или свяжитесь с нами.',
+  'This is a demo. Nothing is booked or charged, and your details are not kept.' => 'Это демоверсия. Ничего не бронируется и не оплачивается, ваши данные не сохраняются.',
 );

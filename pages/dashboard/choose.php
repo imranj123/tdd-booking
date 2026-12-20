@@ -8,7 +8,7 @@ if (!$ms) redirect($u['is_super_admin'] ? '/admin/properties' : '/dashboard');
 layout_start('Choose a property');
 ?>
 <div class="card narrow">
-  <p class="eyebrow">TDD Booking</p>
+  <p class="eyebrow"><?= BRAND ?></p>
   <h1>Which property?</h1>
   <p class="muted">You're on the team for <?= count($ms) ?> properties. You can switch any time from the top bar.</p>
   <ul class="choose">

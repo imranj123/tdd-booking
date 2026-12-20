@@ -6,10 +6,10 @@ $email = mb_strtolower(post('email'));
 if (is_post()) {
     $user = filter_var($email, FILTER_VALIDATE_EMAIL) ? row('SELECT * FROM users WHERE email = ?', [$email]) : null;
     // At most one reset email per account every 2 minutes.
-    if ($user && !val("SELECT id FROM password_tokens WHERE user_id = ? AND purpose = 'reset' AND created_at > ?", [$user['id'], date('Y-m-d H:i:s', time() - 120)])) {
+    if ($user && !$user['is_demo'] && !val("SELECT id FROM password_tokens WHERE user_id = ? AND purpose = 'reset' AND created_at > ?", [$user['id'], date('Y-m-d H:i:s', time() - 120)])) {
         $link = reset_link(create_password_token((int)$user['id'], 'reset'));
         try {
-            send_mail($user['email'], 'Reset your TDD Booking password', mail_layout('Reset your password',
+            send_mail($user['email'], 'Reset your ' . BRAND . ' password', mail_layout('Reset your password',
                 '<p>Hi ' . h($user['name']) . ',</p><p>Someone (hopefully you) asked to reset your password. This link works for 60 minutes and only once. If it wasn\'t you, ignore this email.</p>',
                 'Choose a new password', $link));
         } catch (Throwable $e) {
@@ -23,7 +23,7 @@ if (is_post()) {
 layout_start('Reset password');
 ?>
 <div class="card narrow auth">
-  <p class="eyebrow">TDD Booking</p>
+  <p class="eyebrow"><?= BRAND ?></p>
   <h1>Reset your password</h1>
   <?php if ($sent): ?>
     <div class="flash ok" role="status">If <b><?= h($email) ?></b> has an account, we've emailed a reset link. It works for 60 minutes.</div>

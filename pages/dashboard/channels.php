@@ -178,12 +178,12 @@ page_head('Channels', 'Keep Booking.com, Airbnb and other sites in step with you
   <h2 id="how-h">How to connect</h2>
   <details open><summary><strong>Booking.com</strong></summary><ol>
     <li>In the Booking.com extranet open <em>Rates &amp; Availability → Sync calendars</em>, then pick the room.</li>
-    <li>Choose <em>Import calendar</em>: paste this room's <strong>Export link</strong> from above and name it "TDD Booking".</li>
+    <li>Choose <em>Import calendar</em>: paste this room's <strong>Export link</strong> from above and name it "<?= BRAND ?>".</li>
     <li>Choose <em>Export calendar</em>, copy Booking.com's link, and paste it as the <strong>Import link</strong> here.</li>
     <li>Booking.com supports one room per calendar, so connect each room separately.</li></ol></details>
   <details><summary><strong>Airbnb</strong></summary><ol>
     <li>On Airbnb open <em>Calendar → Availability → Connect to another website</em> (under "Connect calendars") for the listing.</li>
-    <li>Paste this room's <strong>Export link</strong> and name it "TDD Booking".</li>
+    <li>Paste this room's <strong>Export link</strong> and name it "<?= BRAND ?>".</li>
     <li>Under <em>Export calendar</em> copy Airbnb's link and paste it as the <strong>Import link</strong> here.</li></ol></details>
   <details><summary><strong>Agoda, Expedia, Vrbo and others</strong></summary><p>Look for "iCal", "calendar sync" or "import/export calendar" in the extranet. The steps are the same: give them our export link, and paste theirs here.</p></details>
 </section>

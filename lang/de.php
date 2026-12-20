@@ -292,4 +292,5 @@ return array (
   'Your booking request has expired' => 'Ihre Buchungsanfrage ist abgelaufen',
   'The property did not confirm your request in time, so the dates were released. You are welcome to book again or contact the property.' => 'Die Unterkunft hat Ihre Anfrage nicht rechtzeitig bestätigt, daher wurden die Daten freigegeben. Sie können gerne erneut buchen oder die Unterkunft kontaktieren.',
   'You already have several unfinished bookings. Please finish one of them, wait a few minutes, or contact us.' => 'Sie haben bereits mehrere nicht abgeschlossene Buchungen. Bitte schließen Sie eine davon ab, warten Sie ein paar Minuten oder kontaktieren Sie uns.',
+  'This is a demo. Nothing is booked or charged, and your details are not kept.' => 'Dies ist eine Demo. Es wird nichts gebucht oder berechnet, und Ihre Daten werden nicht gespeichert.',
 );

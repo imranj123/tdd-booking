@@ -205,6 +205,7 @@ function gateway_for(array $property, string $provider, array $urls = []): ?Paym
 {
     $row = property_gateways((int)$property['id'])[$provider] ?? null;
     if (!$row) return null;
+    if (!empty($property['is_demo']) && empty(PAYMENT_GATEWAYS[$provider]['manual'])) return null; // the demo never takes online payments
     return match ($provider) {
         'payhere' => new PayHereGateway($property, $row, $urls),
         'payments_lk' => new PaymentsLkGateway($property, $row, $urls),

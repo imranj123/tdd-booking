@@ -5,6 +5,7 @@ declare(strict_types=1);
 // Options: property_id, user_id, entity_type, entity_id, meta (array). Never put secrets in meta.
 function log_activity(string $action, array $o = []): void
 {
+    if (!empty($GLOBALS['__quiet_log'])) return; // sample bookings of the demo property
     $uid = array_key_exists('user_id', $o) ? $o['user_id'] : (current_user()['id'] ?? null);
     $e = [
         'property_id' => $o['property_id'] ?? null,
@@ -90,7 +91,7 @@ const ACTIVITY_GROUPS = [
         'bookings.exported' => 'Bookings downloaded', 'report.exported' => 'Report downloaded', 'payment.recorded' => 'Payment recorded', 'payment.refund_recorded' => 'Refund recorded',
         'payment.succeeded' => 'Online payment received', 'payment.declined' => 'Online payment declined', 'payment.failed' => 'Online payment failed', 'payment.amount_mismatch' => 'Payment for a wrong amount',
         'payment.conflict' => 'Payment conflict', 'payment.chargeback' => 'Chargeback', 'payment.recovered' => 'Interrupted payment finished',
-        'payment.cancelled_by_guest' => 'Guest cancelled at payment', 'payment.checkout_failed' => 'Payment page could not open',
+        'payment.cancelled_by_guest' => 'Guest cancelled at payment', 'payment_check.resolved' => 'Payment check closed', 'payment.checkout_failed' => 'Payment page could not open',
     ]],
     'rates' => ['name' => 'Rooms, rates & calendar', 'actions' => [
         'rates.base_changed' => 'Base rates changed', 'rates.season_created' => 'Season added', 'rates.season_updated' => 'Season changed', 'rates.season_deleted' => 'Season deleted',
@@ -104,16 +105,17 @@ const ACTIVITY_GROUPS = [
         'settings.updated' => 'Settings changed', 'property.updated' => 'Property details changed', 'property.created' => 'Property created', 'branding.updated' => 'Branding changed',
         'branding.logo_removed' => 'Logo removed', 'payments.updated' => 'Payment settings changed', 'translations.saved' => 'Translations saved',
         'team.invited' => 'Team member invited', 'team.role_changed' => 'Role changed', 'team.removed' => 'Team member removed', 'property.owner_added' => 'Owner added',
-        'admin.opened_dashboard' => 'TDD support opened this dashboard', 'domain.added' => 'Domain added', 'domain.verified' => 'Domain verified', 'domain.unverified' => 'Domain no longer verified',
-        'domain.removed' => 'Domain removed', 'domain.primary' => 'Main domain changed',
+        'admin.opened_dashboard' => BRAND . ' support opened this dashboard', 'domain.added' => 'Domain added', 'domain.verified' => 'Domain verified', 'domain.unverified' => 'Domain no longer verified',
+        'property.golive_requested' => 'Asked to go live', 'property.went_live' => 'Property went live', 'domain.removed' => 'Domain removed', 'domain.primary' => 'Main domain changed',
     ]],
     'channels' => ['name' => 'Channels', 'actions' => [
         'ical.connection_added' => 'Calendar connected', 'ical.connection_url_changed' => 'Calendar link changed', 'ical.connection_paused' => 'Calendar paused', 'ical.connection_resumed' => 'Calendar resumed',
         'ical.connection_deleted' => 'Calendar removed', 'ical.token_regenerated' => 'Export link replaced', 'ical.settings_changed' => 'Channel settings changed',
         'ical.conflict' => 'Double booking warning', 'ical.converted' => 'Channel block turned into a booking',
     ]],
-    'billing' => ['name' => 'TDD billing', 'actions' => [
-        'statement.issued' => 'Statement issued', 'statement.paid' => 'Statement marked as paid', 'statement.void' => 'Statement voided',
+    'billing' => ['name' => BRAND . ' billing', 'actions' => [
+        'statement.issued' => 'Statement issued', 'statement.paid' => 'Statement marked as paid', 'statement.void' => 'Statement voided', 'statement.payment_recorded' => 'Statement payment received', 'statement.reminder_sent' => 'Overdue reminder sent',
+        'dispute.opened' => 'Charge questioned', 'dispute.accepted' => 'Credit agreed', 'dispute.rejected' => 'Charge kept', 'dispute.withdrawn' => 'Dispute closed',
     ]],
 ];
 

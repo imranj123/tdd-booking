@@ -538,3 +538,7 @@ main.public { max-width: 1120px; padding-top: 18px; }
 .tr-row{display:grid;gap:10px;grid-template-columns:1fr 1fr;padding:12px 0;border-bottom:1px solid #e3eadf}
 .tr-row .en{white-space:pre-wrap;font-size:14px;color:#33463a;background:#f4f7f1;border-radius:12px;padding:10px}
 @media (max-width:700px){.tr-row{grid-template-columns:1fr}}
+
+.setup-list{list-style:none;margin:0;padding:0}.setup-list li{display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}.setup-list li:first-child{border-top:0}
+.setup-list .tick{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:var(--pill);border:2px solid var(--mint-2);font-size:13px}.setup-list li.done .tick{background:var(--lime);border-color:var(--lime);color:var(--green-900)}
+.setup-do{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}@media(max-width:600px){.setup-list li{grid-template-columns:24px 1fr}.setup-do{grid-column:2;justify-content:flex-start}}

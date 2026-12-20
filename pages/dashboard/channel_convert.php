@@ -20,7 +20,7 @@ page_head('Make a booking from ' . ical_channel_label($ev['channel']), $ev['unit
 <form method="post" class="card form">
   <?= csrf_field() ?>
   <p class="muted">The guest paid <?= h(ical_channel_label($ev['channel'])) ?>, so the booking is saved as paid. iCal doesn't send names or prices: copy them from the OTA.
-    OTA bookings are not charged TDD commission.</p>
+    OTA bookings are not charged <?= BRAND ?> commission.</p>
   <label>Guest name <input type="text" name="guest_name" maxlength="150" required value="<?= h(post('guest_name')) ?>"></label>
   <div class="grid-2">
     <label>Adults <input type="number" name="adults" min="1" max="50" value="<?= h(post('adults', '2')) ?>"></label>

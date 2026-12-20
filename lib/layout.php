@@ -27,8 +27,8 @@ function icon(string $name): string
 function admin_nav(): array
 {
     return [
-        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/billing', 'Billing', 'card']],
-        'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity'], ['/admin/features', 'Features', 'settings'], ['/admin/health', 'System health', 'activity']],
+        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/payment-checks', 'Payment checks', 'card'], ['/admin/billing', 'Billing', 'card'], ['/admin/disputes', 'Disputes', 'list']],
+        'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity'], ['/admin/features', 'Features', 'settings'], ['/admin/health', 'System health', 'activity'], ['/admin/demo', 'Demo', 'globe']],
     ];
 }
 
@@ -38,9 +38,12 @@ function dashboard_nav(): array
     if (can('settings.edit') || can('payments.edit')) $account[] = ['/dashboard/settings', 'Settings', 'settings'];
     $account[] = ['/dashboard/team', 'Team', 'users'];
     if (can('activity.view') && feature_on('owner_activity_log', tenant_id())) $account[] = ['/dashboard/activity', 'Activity', 'activity'];
+    $money = can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', BRAND . ' billing', 'card']] : [];
+    if (can('bookings.override') && feature_on('payment_checks', tenant_id())) array_unshift($money, ['/dashboard/payment-checks', 'Payment checks', 'card']);
+    $setup = current_property()['status'] === 'draft' && can('settings.edit') && feature_on('setup_guide', tenant_id()) ? [['/dashboard/setup', 'Setup guide', 'settings']] : [];
     return [
-        'Workspace' => [['/dashboard', 'Overview', 'home'], ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
-        'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag'], ['/dashboard/promotions', 'Promotions', 'tag'], ['/dashboard/addons', 'Add-ons', 'card']], can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', 'TDD billing', 'card']] : []),
+        'Workspace' => [['/dashboard', 'Overview', 'home'], ...$setup, ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
+        'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag'], ['/dashboard/promotions', 'Promotions', 'tag'], ['/dashboard/addons', 'Add-ons', 'card']], $money),
         'Account' => $account,
     ];
 }
@@ -62,11 +65,11 @@ function layout_start(string $title, array $o = []): void
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= h(!empty($o['full_title']) ? $title : $title . ' · ' . ($p['name'] ?? 'TDD Booking')) ?></title>
+<title><?= h(!empty($o['full_title']) ? $title : $title . ' · ' . ($p['name'] ?? BRAND)) ?></title>
 <?= $o['head'] ?? '' ?>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=9">
+<link rel="stylesheet" href="/assets/app.css?v=10">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
 <script src="/assets/app.js?v=5" defer></script>
 </head>
@@ -76,13 +79,13 @@ function layout_start(string $title, array $o = []): void
     $roleLabel = $zone === 'admin' ? 'Super admin' : (ROLE_LABELS[current_role() ?? ''] ?? '') . (!empty(ctx()['acting_as_admin']) ? ' · admin view' : ''); ?>
 <header class="mobilebar">
   <button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><?= icon('menu') ?></button>
-  <a class="brand" href="<?= $zone === 'admin' ? '/admin' : '/dashboard' ?>"><?= h($zone === 'admin' ? 'TDD Booking' : ($p['name'] ?? 'TDD Booking')) ?></a>
+  <a class="brand" href="<?= $zone === 'admin' ? '/admin' : '/dashboard' ?>"><?= h($zone === 'admin' ? BRAND : ($p['name'] ?? BRAND)) ?></a>
 </header>
 <div class="shell">
   <nav class="sidebar" id="sidebar" aria-label="Main">
     <a class="side-brand" href="<?= $zone === 'admin' ? '/admin' : '/dashboard' ?>">
-      <?php if ($zone === 'dashboard' && $p && ($logo = logo_url($p))): ?><img src="<?= h($logo) ?>" alt="" class="brand-logo"><?php else: ?><span class="brand-mark" aria-hidden="true"><?= h(mb_strtoupper(mb_substr($zone === 'admin' ? 'T' : ($p['name'] ?? 'T'), 0, 1))) ?></span><?php endif; ?>
-      <span><?= h($zone === 'admin' ? 'TDD Booking' : ($p['name'] ?? 'TDD Booking')) ?></span>
+      <?php if ($zone === 'dashboard' && $p && ($logo = logo_url($p))): ?><img src="<?= h($logo) ?>" alt="" class="brand-logo"><?php else: ?><span class="brand-mark" aria-hidden="true"><?= h(mb_strtoupper(mb_substr($zone === 'admin' ? BRAND : ($p['name'] ?? BRAND), 0, 1))) ?></span><?php endif; ?>
+      <span><?= h($zone === 'admin' ? BRAND : ($p['name'] ?? BRAND)) ?></span>
     </a>
     <?php foreach ($zone === 'admin' ? admin_nav() : dashboard_nav() as $group => $items): if (!$items) continue; ?>
       <p class="side-label"><?= h($group) ?></p>
@@ -114,8 +117,9 @@ function layout_start(string $title, array $o = []): void
   <?php endif; ?>
   <main class="main" id="main">
   <?php if ($zone === 'dashboard' && !empty(ctx()['acting_as_admin'])): ?><div class="flash info">You're viewing this property as super admin. <a href="/admin/properties/<?= (int)$p['id'] ?>">Back to admin</a></div><?php endif; ?>
-  <?php if ($zone === 'dashboard' && $p && $p['status'] !== 'active'): ?><div class="flash warn">This property is <b><?= h($p['status']) ?></b>, so its booking page isn't public. TDD will switch it on when you're ready.</div><?php endif; ?>
-  <?php if ($zone === 'dashboard' && $p && ($od = property_overdue_statements((int)$p['id']))): ?><div class="flash warn" role="alert">Your TDD statement <?= h($od[0]['number']) ?> is more than 30 days overdue.<?= booking_page_suspended($p) ? ' <b>Your booking page is closed to new online bookings until it is paid.</b>' : '' ?> <?php if (can('reports.view')): ?><a href="/dashboard/billing/<?= (int)$od[0]['id'] ?>">View statement</a><?php endif; ?></div><?php endif; ?>
+  <?php if ($zone === 'dashboard' && $p && $p['status'] !== 'active'): ?><div class="flash warn">This property is <b><?= h($p['status']) ?></b>, so its booking page isn't public. <?= BRAND ?> will switch it on when you're ready.</div><?php endif; ?>
+  <?php if ($zone === 'dashboard' && demo_read_only()): ?><div class="flash info">You're looking around a demo with made-up bookings. Nothing you press changes anything.</div><?php endif; ?>
+  <?php if ($zone === 'dashboard' && $p && ($od = property_overdue_statements((int)$p['id']))): ?><div class="flash warn" role="alert">Your <?= BRAND ?> statement <?= h($od[0]['number']) ?> is more than 30 days overdue.<?= booking_page_suspended($p) ? ' <b>Your booking page is closed to new online bookings until it is paid.</b>' : '' ?> <?php if (can('reports.view')): ?><a href="/dashboard/billing/<?= (int)$od[0]['id'] ?>">View statement</a><?php endif; ?></div><?php endif; ?>
 <?php else: ?>
 <main class="bare <?= $zone === 'public' ? 'public' : '' ?>">
 <?php endif; ?>

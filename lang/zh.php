@@ -292,4 +292,5 @@ return array (
   'Your booking request has expired' => '您的预订申请已过期',
   'The property did not confirm your request in time, so the dates were released. You are welcome to book again or contact the property.' => '住宿未能及时确认您的申请，日期已释放。欢迎重新预订或联系住宿。',
   'You already have several unfinished bookings. Please finish one of them, wait a few minutes, or contact us.' => '您已有多个未完成的预订。请先完成其中一个，稍等几分钟，或联系我们。',
+  'This is a demo. Nothing is booked or charged, and your details are not kept.' => '这是演示页面。不会产生预订或扣款，也不会保留您的信息。',
 );

@@ -27,7 +27,7 @@ function booking_status_label(array $b): string
 function booking_status_badge(array $b): string
 {
     $k = ['confirmed' => 'ok', 'checked_in' => 'ok', 'checked_out' => '', 'pending' => 'warn', 'cancelled' => 'err', 'no_show' => 'err', 'expired' => '', 'payment_conflict' => 'err'][$b['status']] ?? '';
-    return badge(booking_status_label($b), $k);
+    return badge(booking_status_label($b), $k) . (!empty($b['is_test']) ? ' ' . badge('Test') : '');
 }
 
 function reload_booking(array $b): array { return row('SELECT * FROM bookings WHERE id = ? AND property_id = ?', [$b['id'], $b['property_id']]); }
@@ -479,6 +479,7 @@ function check_payments_lk_return(array $b, array $p, string $checkoutId): array
 // Absolute guest link for a property (custom domain if verified, else the platform URL).
 function guest_url(array $p, string $path = ''): string
 {
+    if (($p['status'] ?? '') === 'draft') return app_url('/' . $p['slug'] . $path); // previews only work on the platform address
     $d = val('SELECT domain FROM property_domains WHERE property_id = ? AND verified_at IS NOT NULL ORDER BY is_primary DESC, id LIMIT 1', [$p['id']]);
     return $d ? 'https://' . $d . $path : app_url('/' . $p['slug'] . $path);
 }

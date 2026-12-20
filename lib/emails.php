@@ -45,6 +45,7 @@ function email_html(array $p, string $heading, string $intro, array $b, string $
 
 function queue_email(array $p, ?array $b, string $to, string $template, string $subject, string $html, array $o = []): int
 {
+    if (!empty($p['is_demo'])) return 0; // the demo never emails anyone
     $id = insert('email_log', ['property_id' => $p['id'], 'booking_id' => $b['id'] ?? null, 'to_email' => $to, 'template' => $template, 'subject' => mb_substr($subject, 0, 200),
         'html' => $html, 'reply_to' => $o['reply_to'] ?? null, 'from_name' => $o['from_name'] ?? $p['name'], 'attach_voucher' => empty($o['voucher']) ? 0 : 1,
         'status' => 'queued', 'attempts' => 0, 'next_attempt_at' => now(), 'created_at' => now()]);
@@ -113,7 +114,7 @@ function queue_owner_email(array $b, string $template): void
     if (!$to || !isset(OWNER_EMAILS[$template])) return;
     [$subject, $intro] = OWNER_EMAILS[$template];
     $html = with_lang('en', fn() => email_html($p, $subject, $intro, $b, app_url('/dashboard/bookings/' . $b['id']), 'Open booking'));
-    queue_email($p, $b, $to, 'owner_' . $template, $subject . ' — ' . $b['reference'], $html, ['reply_to' => $b['guest_email'] ?: null, 'from_name' => 'TDD Booking']);
+    queue_email($p, $b, $to, 'owner_' . $template, $subject . ' — ' . $b['reference'], $html, ['reply_to' => $b['guest_email'] ?: null, 'from_name' => BRAND]);
 }
 
 // Payment conflicts go to the property's owners and to every super admin.
@@ -125,5 +126,5 @@ function queue_conflict_alerts(array $b, string $why, string $what = 'The guest 
     $html = with_lang('en', fn() => email_html($p, 'Payment conflict', $why . ' ' . $what, $b,
         app_url('/dashboard/bookings/' . $b['id']), 'Open booking'));
     if ($c = property_contact_email($p)) $to[] = $c;
-    foreach (array_unique(array_map('strtolower', $to)) as $email) queue_email($p, $b, $email, 'conflict_alert', 'Payment conflict — ' . $b['reference'], $html, ['from_name' => 'TDD Booking']);
+    foreach (array_unique(array_map('strtolower', $to)) as $email) queue_email($p, $b, $email, 'conflict_alert', 'Payment conflict — ' . $b['reference'], $html, ['from_name' => BRAND]);
 }

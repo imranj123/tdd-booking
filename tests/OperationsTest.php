@@ -148,7 +148,7 @@ function test_owner_activity_page_shows_own_property_only(): void
     assert_contains('Base rate: 100.00 → 120.00', $body);
     assert_contains('City / town: Ella → Kandy', $body);
     assert_contains('Sea &lt;b&gt;Room', $body, 'escaped');
-    assert_contains('TDD support', $body);
+    assert_contains(BRAND . ' support', $body);
     foreach (['Boss Person', 'boss@tdd.test', 'INTERNAL-TEXT', 'OTHER-HOTEL', '203.0.113'] as $x) assert_not_contains($x, $body);
     assert_not_contains('Base rate:', http('GET', '/dashboard/activity?show=settings')['body']);
     assert_status(200, http('GET', '/dashboard/activity?show=billing&page=3'));

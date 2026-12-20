@@ -58,13 +58,16 @@ function run_ical_job(): string
 function run_daily_jobs(): string
 {
     return track_job('daily', function (callable $step): string {
+        $step('demo reset', fn() => reset_demo_properties());
         $s = $step('reports', fn() => stats_rebuild_all());
         $fx = $step('exchange rates', fn() => refresh_exchange_rates());
         $n = $step('statements', fn() => generate_all_statements());
+        $chk = $step('payment checks', fn() => reconcile_all());
+        $rem = $step('statement reminders', fn() => send_statement_reminders());
         $step('hold addresses', fn() => q('UPDATE bookings SET hold_ip = NULL WHERE hold_ip IS NOT NULL AND created_at < ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]));
         $step('activity log', fn() => clean_activity_log());
         $step('job history clean-up', fn() => q('DELETE FROM job_runs WHERE started_at < ?', [date('Y-m-d H:i:s', time() - JOB_HISTORY_DAYS * 86400)]));
-        return "stats rebuilt for $s properties; statements drafted/refreshed: $n; exchange rates updated: $fx";
+        return "stats rebuilt for $s properties; statements drafted/refreshed: $n; payments to check: $chk; reminders: $rem; exchange rates updated: $fx";
     });
 }
 
@@ -142,6 +145,7 @@ function health_checks(): array
     $count('calendars', 'Calendars that can\'t be read', (int)val('SELECT COUNT(*) FROM calendar_connections WHERE is_active = 1 AND import_url IS NOT NULL AND fail_count >= 3'), 'failed 3 times or more in a row. The last good dates are kept.');
     $count('ical_conflicts', 'Open double bookings', (int)val("SELECT COUNT(*) FROM ical_conflicts WHERE status = 'open'"), 'waiting for the property to sort out.');
     $count('payment_conflicts', 'Open payment conflicts', (int)val("SELECT COUNT(*) FROM bookings WHERE status = 'payment_conflict'"), 'to sort out.', '/admin/payment-conflicts');
+    $count('payment_checks', 'Payments to check', (int)val("SELECT COUNT(*) FROM reconciliation_items WHERE status = 'open'"), 'need a look.', '/admin/payment-checks');
     $count('statements', 'Failed statements, last 2 days', (int)val("SELECT COUNT(DISTINCT property_id) FROM activity_logs WHERE action = 'statement.failed' AND created_at >= ?", [$ago(2880)]), 'property statement(s) could not be made.', '/admin/activity?action=statement.failed');
 
     $fx = val('SELECT MAX(fetched_at) FROM exchange_rates');
@@ -176,7 +180,7 @@ function send_health_alerts(): int
         $list = implode('', array_map(fn($c) => '<li><b>' . h($c[0]) . ':</b> ' . h($c[2]) . '</li>', $due));
         $html = mail_layout('The booking system needs attention', '<p>On ' . h((string)parse_url(app_url(), PHP_URL_HOST)) . ':</p><ul>' . $list . '</ul><p>You get this once a day until it is fixed.</p>', 'Open system health', app_url('/admin/health'));
         foreach (array_column(rows('SELECT email FROM users WHERE is_super_admin = 1'), 'email') as $to) {
-            queue_email(['id' => null, 'name' => 'TDD Booking'], null, $to, 'health_alert', 'System alert: ' . implode(', ', array_column($due, 0)), $html);
+            queue_email(['id' => null, 'name' => BRAND], null, $to, 'health_alert', 'System alert: ' . implode(', ', array_column($due, 0)), $html);
         }
         return count($due);
     } finally {

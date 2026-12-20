@@ -23,7 +23,7 @@ if ($token && is_post()) {
 layout_start($purpose === 'invite' ? 'Accept invite' : 'Choose a new password');
 ?>
 <div class="card narrow auth">
-  <p class="eyebrow">TDD Booking</p>
+  <p class="eyebrow"><?= BRAND ?></p>
   <?php if (!$token): ?>
     <h1>This link has expired</h1>
     <p class="muted">Links work once, and only for a limited time. <?= $purpose === 'invite' ? 'Ask whoever invited you to send a new invite, or reset your password.' : 'Request a new one.' ?></p>

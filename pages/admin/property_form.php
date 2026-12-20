@@ -16,6 +16,7 @@ if (is_post()) {
             update_where('properties', $data, 'id = ?', [$id]);
             $changes = change_set($property, $data);
             log_activity('property.updated', ['property_id' => $id, 'entity_type' => 'property', 'entity_id' => $id, 'meta' => ['fields' => array_keys($changes), 'changes' => $changes]]);
+            if ($property['status'] === 'draft' && $data['status'] === 'active') after_going_live($id);
             flash('Property saved.');
         } else {
             $id = insert('properties', $data + ['created_at' => now(), 'updated_at' => now()]);

@@ -103,7 +103,7 @@ function create_hold(array $property, array $search, array $selection, array $gu
         $expires = date('Y-m-d H:i:s', time() + HOLD_MINUTES * 60);
         $bookingId = insert('bookings', [
             'property_id' => $pid, 'reference' => new_booking_reference($property), 'manage_token' => random_token(24),
-            'source' => $source, 'status' => 'pending', 'payment_status' => 'unpaid',
+            'source' => $source, 'is_test' => empty($opts['is_test']) ? 0 : 1, 'status' => 'pending', 'payment_status' => 'unpaid',
             'check_in' => $search['check_in'], 'check_out' => $search['check_out'], 'nights' => $search['nights'],
             'adults' => $search['adults'], 'children' => $search['children'] - (int)($search['infants_in_children'] ?? 0), 'infants' => $inf,
             'discount' => $price['discount'], 'addons_total' => $price['addons_total'], 'promo_code' => $promoCode, 'promotion_id' => $price['discounts'][0]['id'] ?? null,

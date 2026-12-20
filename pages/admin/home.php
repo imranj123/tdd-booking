@@ -2,9 +2,9 @@
 declare(strict_types=1);
 
 $stats = [
-    ['Properties', (int)val('SELECT COUNT(*) FROM properties'), '/admin/properties'],
-    ['Active properties', (int)val("SELECT COUNT(*) FROM properties WHERE status = 'active'"), '/admin/properties?status=active'],
-    ['Total users', (int)val('SELECT COUNT(*) FROM users'), null],
+    ['Properties', (int)val('SELECT COUNT(*) FROM properties WHERE is_demo = 0'), '/admin/properties'],
+    ['Active properties', (int)val("SELECT COUNT(*) FROM properties WHERE status = 'active' AND is_demo = 0"), '/admin/properties?status=active'],
+    ['Total users', (int)val('SELECT COUNT(*) FROM users WHERE is_demo = 0'), null],
     ['Domains waiting', (int)val('SELECT COUNT(*) FROM property_domains WHERE verified_at IS NULL'), '/admin/domains'],
 ];
 $recent = rows('SELECT a.*, u.name AS user_name, p.name AS property_name FROM activity_logs a
@@ -20,7 +20,7 @@ layout_start('Admin', ['zone' => 'admin']);
 <section class="hero-card">
   <span class="pill live-dot">Super admin</span>
   <h1>Booking Overview</h1>
-  <p>Every property, plan and domain on TDD Booking in one place.</p>
+  <p>Every property, plan and domain on <?= BRAND ?> in one place.</p>
   <div class="hero-actions"><a class="btn pri" href="/admin/properties/new">New property</a><a class="btn" href="/admin/properties">All properties</a></div>
 </section>
 <div class="stats">

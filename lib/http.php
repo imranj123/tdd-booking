@@ -20,7 +20,7 @@ function abort(int $status, string $message = ''): never
 function render_error_page(int $status, string $message = ''): string
 {
     $titles = [403 => 'You don\'t have access to this page', 404 => 'Page not found', 405 => 'Not allowed', 419 => 'This form expired', 500 => 'Something went wrong'];
-    $defaults = [403 => 'If you think you should, ask the property owner or TDD support.', 404 => 'Check the address and try again.', 419 => 'Go back, refresh the page and try again.', 500 => 'Please try again in a moment.'];
+    $defaults = [403 => 'If you think you should, ask the property owner or ' . BRAND . ' support.', 404 => 'Check the address and try again.', 419 => 'Go back, refresh the page and try again.', 500 => 'Please try again in a moment.'];
     ob_start();
     layout_start($titles[$status] ?? 'Error', ['zone' => 'bare']);
     echo '<div class="card narrow center"><p class="eyebrow">Error ' . $status . '</p><h1>' . h($titles[$status] ?? 'Error') . '</h1><p class="muted">' . h($message ?: ($defaults[$status] ?? '')) . '</p><p><a class="btn" href="/">Go to start</a></p></div>';
@@ -59,11 +59,13 @@ function routes(): array
         ['GET|POST', '/reset-password', 'guest', 'auth/set_password'],
         ['GET|POST', '/invite', 'guest', 'auth/set_password'],
         ['GET|POST', '/account', 'user', 'account'],
+        ['GET|POST', '/demo', 'guest', 'auth/demo'],
 
         ['GET', '/admin', 'admin', 'admin/home'],
         ['GET', '/admin/properties', 'admin', 'admin/properties'],
         ['GET|POST', '/admin/properties/new', 'admin', 'admin/property_form'],
         ['GET', '/admin/properties/{id}', 'admin', 'admin/property_show'],
+        ['POST', '/admin/properties/{id}/go-live', 'admin', 'admin/property_go_live'],
         ['GET|POST', '/admin/properties/{id}/edit', 'admin', 'admin/property_form'],
         ['POST', '/admin/properties/{id}/owner', 'admin', 'admin/property_owner'],
         ['POST', '/admin/properties/{id}/open', 'admin', 'admin/property_open'],
@@ -77,6 +79,10 @@ function routes(): array
         ['GET', '/admin/health', 'admin', 'admin/health'],
         ['GET', '/admin/bookings', 'admin', 'admin/bookings'],
         ['GET', '/admin/payment-conflicts', 'admin', 'admin/payment_conflicts'],
+        ['GET|POST', '/admin/payment-checks', 'admin', 'admin/payment_checks'],
+        ['GET', '/admin/disputes', 'admin', 'admin/disputes'],
+        ['GET|POST', '/admin/disputes/{id}', 'admin', 'admin/disputes'],
+        ['GET|POST', '/admin/demo', 'admin', 'admin/demo'],
 
         ['GET', '/dashboard', 'dashboard', 'dashboard/home'],
         ['GET', '/dashboard/choose', 'user', 'dashboard/choose'],
@@ -105,6 +111,9 @@ function routes(): array
         ['GET|POST', '/dashboard/settings/branding', 'dashboard', 'dashboard/settings_branding', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/payments', 'dashboard', 'dashboard/settings_payments', ['perm' => 'payments.edit']],
         ['GET', '/dashboard/activity', 'dashboard', 'dashboard/activity', ['perm' => 'activity.view', 'feature' => 'owner_activity_log']],
+        ['GET|POST', '/dashboard/setup', 'dashboard', 'dashboard/setup', ['perm' => 'settings.edit', 'feature' => 'setup_guide']],
+        ['GET|POST', '/dashboard/payment-checks', 'dashboard', 'dashboard/payment_checks', ['perm' => 'bookings.override', 'feature' => 'payment_checks']],
+        ['GET|POST', '/dashboard/billing/{id}/lines/{line}', 'dashboard', 'dashboard/dispute', ['perm' => 'reports.view', 'feature' => 'commission_disputes']],
         ['GET|POST', '/dashboard/team', 'dashboard', 'dashboard/team', ['post_perm' => 'team.manage']],
 
         ['GET', '/media/logo/{id}', 'public', 'media_logo'],
@@ -200,6 +209,10 @@ function handle_request(): void
         $params = array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
         guard_zone($zone, $path);
         if ($method === 'POST' && !in_array($zone, ['system', 'webhook'], true)) check_csrf();
+        if ($method === 'POST' && in_array($zone, ['user', 'dashboard'], true) && !in_array($path, ['/logout', '/dashboard/switch'], true) && demo_read_only()) {
+            flash('This is a demo, so nothing is changed.', 'info');
+            redirect(str_contains($methods, 'GET') ? $path : '/dashboard');
+        }
         if (!empty($opts['feature']) && !feature_on($opts['feature'], tenant_id())) abort(404);
         if (!empty($opts['perm']) && !can($opts['perm'])) abort(403, 'Your role on this property can\'t open this page.');
         if ($method === 'POST' && !empty($opts['post_perm']) && !can($opts['post_perm'])) abort(403, 'Only the property owner can do this.');
@@ -208,7 +221,7 @@ function handle_request(): void
     }
 
     // 3. booking.thedifferencedigital.com/{slug} → property's public booking page.
-    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]))) {
+    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]) ?? property_preview($m[1]))) {
         run_page('public/booking', ['property' => $p, 'base' => '/' . $m[1], 'sub' => $m[2] ?? '']);
         return;
     }

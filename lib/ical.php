@@ -352,7 +352,7 @@ function ical_alert_conflict(array $p, array $conn, array $c): void
     $why = ical_channel_label($conn['channel']) . " shows $unit as taken on " . nice_date($c['date_from']) . ' → ' . nice_date($c['date_to'])
         . ', but booking ' . $b['reference'] . ' already has those nights. We did not change your booking. Check both calendars and move or cancel one of them.';
     $html = with_lang('en', fn() => email_html($p, 'Calendar conflict', $why, $b, app_url('/dashboard/channels'), 'Open channels'));
-    foreach (ical_alert_recipients($p) as $email) queue_email($p, $b, $email, 'ical_conflict', 'Calendar conflict — ' . $b['reference'], $html, ['from_name' => 'TDD Booking']);
+    foreach (ical_alert_recipients($p) as $email) queue_email($p, $b, $email, 'ical_conflict', 'Calendar conflict — ' . $b['reference'], $html, ['from_name' => BRAND]);
     log_activity('ical.conflict', ['property_id' => (int)$p['id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'],
         'meta' => ['reference' => $b['reference'], 'channel' => $conn['channel'], 'unit_id' => (int)$c['unit_id'], 'from' => $c['date_from'], 'to' => $c['date_to']]]);
 }
@@ -365,7 +365,7 @@ function ical_alert_failures(array $p, array $conn, string $msg): void
         . h(ical_channel_label($conn['channel']) . ' calendar for ' . $unit . ' (' . $p['name'] . ') failed ' . ICAL_ALERT_AFTER_FAILS . ' times in a row: ' . $msg)
         . '</p><p>We are keeping the last dates we read successfully. Until this is fixed, new ' . h(ical_channel_label($conn['channel'])) . ' bookings will not block your booking page.</p>'
         . '<p><a href="' . h(app_url('/dashboard/channels')) . '">Open channels</a></p></div>';
-    foreach (ical_alert_recipients($p) as $email) queue_email($p, null, $email, 'ical_failing', $subject, $html, ['from_name' => 'TDD Booking']);
+    foreach (ical_alert_recipients($p) as $email) queue_email($p, null, $email, 'ical_failing', $subject, $html, ['from_name' => BRAND]);
 }
 
 /** Cron: every active connection whose last import is older than $minutes. Returns [checked, failed]. */

@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
 
-// Super admin: bookings across all properties, and confirmed value per property per month (what TDD bills against).
+// Super admin: bookings across all properties, and confirmed value per property per month (what commission is worked out on).
 $pid = (int)query('property_id');
 $q = mb_substr(query('q'), 0, 100);
 $perPage = 50;
-$where = ["b.status <> 'expired'"];
+// The demo property and test bookings are never real business.
+$where = ["b.status <> 'expired'", 'b.property_id NOT IN (SELECT id FROM properties WHERE is_demo = 1)'];
 $args = [];
 if ($pid) { $where[] = 'b.property_id = ?'; $args[] = $pid; }
 if ($q !== '') { $like = '%' . addcslashes($q, '%_\\') . '%'; $where[] = '(b.reference LIKE ? OR b.guest_name LIKE ? OR b.guest_email LIKE ?)'; array_push($args, $like, $like, $like); }
@@ -21,7 +22,7 @@ $monthly = [];
 foreach (rows("SELECT b.id, b.property_id, b.source, b.status, b.currency, b.total, b.amount_paid, b.service_charge, b.vat, b.override_reason, b.commission_rate_snapshot, b.confirmed_at,
         CASE WHEN b.override_reason IS NULL THEN NULL ELSE b.price_breakdown END AS price_breakdown, p.name, " . BOOKING_REFUNDED_SQL . " AS refunded_sum
     FROM bookings b JOIN properties p ON p.id = b.property_id
-    WHERE b.status IN ('confirmed', 'checked_in', 'checked_out', 'no_show') AND b.confirmed_at >= ?" . ($pid ? ' AND b.property_id = ?' : '') . "
+    WHERE b.status IN ('confirmed', 'checked_in', 'checked_out', 'no_show') AND b.is_test = 0 AND p.is_demo = 0 AND b.confirmed_at >= ?" . ($pid ? ' AND b.property_id = ?' : '') . "
     ORDER BY b.confirmed_at DESC", array_merge([date('Y-m-01', strtotime(date('Y-m-01') . ' -11 months'))], $pid ? [$pid] : [])) as $b) {
     $ym = substr($b['confirmed_at'], 0, 7);
     $m = &$monthly["$ym|{$b['name']}|{$b['property_id']}|{$b['currency']}"];

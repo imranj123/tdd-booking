@@ -18,12 +18,20 @@ $counts = [
 $activity = rows('SELECT a.*, u.name AS user_name FROM activity_logs a LEFT JOIN users u ON u.id = a.user_id WHERE a.property_id = ? ORDER BY a.id DESC LIMIT 8', [$id]);
 $features = array_filter(array_keys(FEATURES), fn($f) => feature_on($f, $id));
 $publicUrl = app_url('/' . $p['slug']);
+$missing = $p['status'] === 'draft' ? onboarding_missing(onboarding_steps($p)) : [];
 
 layout_start($p['name'], ['zone' => 'admin', 'active' => '/admin/properties']);
 page_head($p['name'], PROPERTY_TYPES[$p['type']] . ' · ' . trim($p['city'] . ', ' . $p['district'], ', '),
     '<a class="btn" href="/admin/properties/' . $id . '/edit">Edit details</a>'
     . '<form method="post" action="/admin/properties/' . $id . '/open" class="inline">' . csrf_field() . '<button class="btn pri" type="submit">Open dashboard</button></form>');
 ?>
+<?php if ($p['status'] === 'draft'): ?>
+<section class="card"><div class="card-head"><h2>Go live</h2><?= $p['golive_requested_at'] ? badge('Asked ' . nice_date($p['golive_requested_at']), 'warn') : '' ?></div>
+  <p><?= $missing ? 'Still to do: ' . h(implode(', ', $missing)) . '.' : 'Every needed setup step is done.' ?></p>
+  <p class="muted small">Going live makes the booking page public and cancels its test bookings. <?php foreach ($gws as $g): if ($g['is_enabled'] && $g['mode'] === 'sandbox' && empty(PAYMENT_GATEWAYS[$g['provider']]['manual'])): ?><b><?= h(PAYMENT_GATEWAYS[$g['provider']]['name'] ?? $g['provider']) ?> is still in test mode.</b> <?php endif; endforeach; ?></p>
+  <form method="post" action="/admin/properties/<?= $id ?>/go-live" class="inline" data-confirm="Make this booking page public?"><?= csrf_field() ?><button class="btn pri" type="submit">Go live</button></form>
+  <a class="btn" href="/<?= h($p['slug']) ?>" target="_blank" rel="noopener">Preview ↗</a></section>
+<?php endif; ?>
 <div class="grid-main">
   <div class="stack">
     <section class="card">

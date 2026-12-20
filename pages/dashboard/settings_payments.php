@@ -35,7 +35,7 @@ if (is_post()) {
 }
 
 layout_start('Payments', ['zone' => 'dashboard', 'active' => '/dashboard/settings']);
-page_head('Settings', 'Guests pay into your own accounts. TDD never holds your money.');
+page_head('Settings', 'Guests pay into your own accounts. ' . BRAND . ' never holds your money.');
 settings_tabs('/dashboard/settings/payments');
 if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighted fields in ' . h(PAYMENT_GATEWAYS[$openGateway]['name']) . '.</div>';
 $enabled = enabled_gateway_names($gateways);
@@ -81,7 +81,7 @@ $enabled = enabled_gateway_names($gateways);
       <?php endif; ?>
       <?= field('is_enabled', ['id' => "$key-enabled", 'label' => 'Offer ' . $g['name'] . ' to guests', 'type' => 'checkbox'], $on ? '1' : '0') ?>
       <?php if ($saved): ?><div class="field check"><label><input type="checkbox" name="clear_secrets" value="1"> Delete the saved secret keys</label></div><?php endif; ?>
-      <p class="muted small"><?= !empty($g['manual']) ? 'Shown to guests with their booking reference.' : 'Secret keys are stored encrypted. Nobody can read them back, including TDD staff.' . (empty($g['checkout']) ? ' Online checkout arrives in a later update.' : '') ?></p>
+      <p class="muted small"><?= !empty($g['manual']) ? 'Shown to guests with their booking reference.' : 'Secret keys are stored encrypted. Nobody can read them back, including ' . BRAND . ' staff.' . (empty($g['checkout']) ? ' Online checkout arrives in a later update.' : '') ?></p>
       <div class="form-actions"><button class="btn pri" type="submit">Save <?= h($g['name']) ?></button></div>
     </form>
   </details>

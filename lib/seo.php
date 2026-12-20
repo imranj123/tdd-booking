@@ -33,7 +33,7 @@ function seo_head(array $p, string $title, array $o = []): string
 {
     $out = '';
     $desc = seo_clip((string)($o['description'] ?? ''), 300);
-    $noindex = !empty($o['noindex']) || !isset($o['path']) || $p['status'] !== 'active';
+    $noindex = !empty($o['noindex']) || !isset($o['path']) || $p['status'] !== 'active' || !empty($p['is_demo']);
     if ($desc !== '') $out .= '<meta name="description" content="' . h($desc) . '">' . "\n";
     if ($noindex) {
         $out .= '<meta name="robots" content="noindex, nofollow">' . "\n";
@@ -139,10 +139,10 @@ function robots_txt(?array $p): string
         return $out . 'Sitemap: ' . guest_url($p, '/sitemap.xml') . "\n";
     }
     $out = "User-agent: *\nDisallow: /dashboard\nDisallow: /admin\nDisallow: /login\nDisallow: /account\nDisallow: /_system\nDisallow: /payments\n";
-    foreach (rows("SELECT p.* FROM properties p WHERE p.status = 'active' AND NOT EXISTS (SELECT 1 FROM property_domains d WHERE d.property_id = p.id AND d.verified_at IS NOT NULL) ORDER BY p.id") as $pp) {
+    foreach (rows("SELECT p.* FROM properties p WHERE p.status = 'active' AND p.is_demo = 0 AND NOT EXISTS (SELECT 1 FROM property_domains d WHERE d.property_id = p.id AND d.verified_at IS NOT NULL) ORDER BY p.id") as $pp) {
         foreach (NOINDEX_PATHS as $d) $out .= 'Disallow: /' . $pp['slug'] . $d . "\n";
     }
-    foreach (rows("SELECT p.* FROM properties p WHERE p.status = 'active' AND NOT EXISTS (SELECT 1 FROM property_domains d WHERE d.property_id = p.id AND d.verified_at IS NOT NULL) ORDER BY p.id") as $pp) {
+    foreach (rows("SELECT p.* FROM properties p WHERE p.status = 'active' AND p.is_demo = 0 AND NOT EXISTS (SELECT 1 FROM property_domains d WHERE d.property_id = p.id AND d.verified_at IS NOT NULL) ORDER BY p.id") as $pp) {
         $out .= 'Sitemap: ' . app_url('/' . $pp['slug'] . '/sitemap.xml') . "\n";
     }
     return $out;

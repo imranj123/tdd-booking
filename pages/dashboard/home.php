@@ -17,6 +17,7 @@ $steps = [
     ['Invite your team', $team > 1, '/dashboard/team', 'team.manage'],
 ];
 $done = count(array_filter($steps, fn($s) => $s[1]));
+$guide = $p['status'] === 'draft' && can('settings.edit') && feature_on('setup_guide', tenant_id()) ? onboarding_steps($p) : null;
 
 layout_start('Overview', ['zone' => 'dashboard']);
 $first = ($n = current_user()['name']) ? explode(' ', $n)[0] : '';
@@ -50,6 +51,11 @@ $attention = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND (
 </div>
 
 <div class="grid-main">
+  <?php if ($guide): $left = count(onboarding_missing($guide)); ?>
+  <section class="card"><h2>Setup guide</h2>
+    <p><?= $left ? h($left . ' step' . ($left === 1 ? '' : 's') . ' left before your booking page can go live.') : ($p['golive_requested_at'] ? 'You asked to go live. We will check your page and switch it on.' : 'Everything needed is done. You can ask to go live.') ?></p>
+    <a class="btn pri" href="/dashboard/setup"><?= $left ? 'Continue setup' : 'Open the guide' ?></a></section>
+  <?php else: ?>
   <section class="card">
     <div class="card-head"><h2>Get ready for bookings</h2><span class="badge <?= $done === count($steps) ? 'ok' : '' ?>"><?= $done ?> of <?= count($steps) ?></span></div>
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="<?= count($steps) ?>" aria-valuenow="<?= $done ?>"><span style="width:<?= (int)round($done / count($steps) * 100) ?>%"></span></div>
@@ -61,6 +67,7 @@ $attention = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND (
       <?php endforeach; ?>
     </ul>
   </section>
+  <?php endif; ?>
 
   <section class="card">
     <h2>Your property</h2>

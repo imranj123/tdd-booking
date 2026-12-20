@@ -12,7 +12,7 @@ if (is_post()) {
         $valid = (bool)preg_match('/^(?=.{4,190}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $domain);
         if (!val('SELECT id FROM properties WHERE id = ?', [$pid])) flash('Choose a property.', 'err');
         elseif (!$valid) flash('That doesn\'t look like a domain. Use something like book.clientsite.com.', 'err');
-        elseif (is_platform_host($domain) || str_ends_with($domain, '.' . $platformHost)) flash('That address belongs to TDD Booking itself.', 'err');
+        elseif (is_platform_host($domain) || str_ends_with($domain, '.' . $platformHost)) flash('That address belongs to ' . BRAND . ' itself.', 'err');
         elseif (val('SELECT id FROM property_domains WHERE domain = ?', [$domain])) flash("$domain is already added.", 'err');
         else {
             $first = !val('SELECT id FROM property_domains WHERE property_id = ?', [$pid]);
@@ -92,7 +92,7 @@ page_head('Custom domains', 'Let a property use its own address, like book.clien
 
 <?php if ($check): ?>
   <div class="flash <?= $check['ok'] ? 'ok' : 'warn' ?>" role="status">
-    <b><?= h($check['domain']) ?></b>: <?= $check['ok'] ? 'points to TDD Booking.' : 'doesn\'t point here yet.' ?>
+    <b><?= h($check['domain']) ?></b>: <?= $check['ok'] ? 'points to ' . BRAND . '.' : 'doesn\'t point here yet.' ?>
     <?= $check['cname'] ? 'CNAME → ' . h(implode(', ', $check['cname'])) . '.' : 'No CNAME found.' ?>
     <?= $check['ips'] ? 'Resolves to ' . h(implode(', ', $check['ips'])) . '.' : '' ?>
   </div>

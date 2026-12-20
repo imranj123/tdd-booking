@@ -14,7 +14,7 @@ $list = rows("SELECT a.*, u.name AS user_name, u.is_super_admin, pu.id AS member
 $more = count($list) > $perPage;
 $list = array_slice($list, 0, $perPage);
 $link = fn(int $n) => '/dashboard/activity?' . http_build_query(array_filter(['show' => $group, 'page' => $n > 1 ? $n : null]));
-$who = fn(array $a): string => !$a['user_name'] ? 'Guest or system' : ($a['is_super_admin'] && !$a['membership_id'] ? 'TDD support' : $a['user_name']);
+$who = fn(array $a): string => !$a['user_name'] ? 'Guest or system' : ($a['is_super_admin'] && !$a['membership_id'] ? BRAND . ' support' : $a['user_name']);
 
 layout_start('Activity', ['zone' => 'dashboard']);
 page_head('Activity', 'Who changed what, newest first.');
