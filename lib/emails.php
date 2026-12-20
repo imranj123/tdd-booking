@@ -8,12 +8,15 @@ const EMAIL_MAX_ATTEMPTS = 5;
 const GUEST_EMAILS = [
     'confirmation' => ['Your booking is confirmed', 'Thank you! Your booking is confirmed. Your voucher is attached.', true],
     'request_received' => ['We received your booking request', 'Thank you! The property will confirm your booking shortly.', false],
+    'request_expired' => ['Your booking request has expired', 'The property did not confirm your request in time, so the dates were released. You are welcome to book again or contact the property.', false],
     'payment_failed' => ['Your payment did not go through', 'Your payment was not completed, so the dates were released. You are welcome to book again.', false],
     'cancelled' => ['Your booking was cancelled', 'Your booking has been cancelled. If a refund is due, the property will arrange it with you directly.', false],
 ];
 const OWNER_EMAILS = [
     'new_booking' => ['New booking', 'A new booking has been confirmed.'],
     'approval_needed' => ['Booking waiting for your approval', 'A guest chose to pay later. Please approve or decline this booking in your dashboard.'],
+    'approval_reminder' => ['Reminder: a booking is waiting for you', 'This request has not been answered yet. Approve or decline it soon, or it ends by itself and its dates become free again.'],
+    'approval_expired' => ['Booking request expired', 'This request was not answered in time, so it has ended and its dates are free again. Contact the guest if you still want to host them.'],
     'cancelled' => ['Booking cancelled', 'This booking was cancelled and its dates are free again.'],
 ];
 
@@ -53,6 +56,8 @@ function send_queued_email(int $id): bool
 {
     $e = row('SELECT * FROM email_log WHERE id = ?', [$id]);
     if (!$e || $e['status'] === 'sent') return true;
+    // Claim it first, so two runs at the same moment can't both send it. If this run dies, it is due again in 10 minutes.
+    if (q("UPDATE email_log SET next_attempt_at = ? WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?", [date('Y-m-d H:i:s', time() + 600), $id, now()])->rowCount() !== 1) return false;
     $att = [];
     try {
         if ($e['attach_voucher'] && $e['booking_id']) {
@@ -112,12 +117,12 @@ function queue_owner_email(array $b, string $template): void
 }
 
 // Payment conflicts go to the property's owners and to every super admin.
-function queue_conflict_alerts(array $b, string $why): void
+function queue_conflict_alerts(array $b, string $why, string $what = 'The guest has paid but the booking could not be confirmed automatically. Please contact the guest.'): void
 {
     $p = booking_property($b);
     $to = array_column(rows("SELECT DISTINCT u.email FROM users u LEFT JOIN property_users pu ON pu.user_id = u.id AND pu.property_id = ? AND pu.role = 'owner'
         WHERE u.is_super_admin = 1 OR pu.id IS NOT NULL", [$p['id']]), 'email');
-    $html = with_lang('en', fn() => email_html($p, 'Payment conflict', $why . ' The guest has paid but the booking could not be confirmed automatically. Please contact the guest.', $b,
+    $html = with_lang('en', fn() => email_html($p, 'Payment conflict', $why . ' ' . $what, $b,
         app_url('/dashboard/bookings/' . $b['id']), 'Open booking'));
     if ($c = property_contact_email($p)) $to[] = $c;
     foreach (array_unique(array_map('strtolower', $to)) as $email) queue_email($p, $b, $email, 'conflict_alert', 'Payment conflict — ' . $b['reference'], $html, ['from_name' => 'TDD Booking']);

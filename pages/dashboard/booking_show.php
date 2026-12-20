@@ -30,7 +30,7 @@ if (is_post()) {
                 $reason = mb_substr(post('reason'), 0, 255);
                 if ($reason === '') { flash('Enter a reason for cancelling.', 'err'); break; }
                 cancel_booking($b, 'property', $reason);
-                flash('Booking cancelled and its dates are free again.' . (to_cents($b['amount_paid']) > 0 ? ' Refunds are made by you directly with the guest.' : ''));
+                flash('Booking cancelled and its dates are free again.' . (to_cents($b['amount_paid']) > 0 ? ' Refund the guest yourself, then record the refund here.' : ''));
             }
             break;
         case 'check_in':
@@ -61,6 +61,13 @@ if (is_post()) {
             if (!isset(MANUAL_PAYMENT_METHODS[$method])) { flash('Choose how it was paid.', 'err'); break; }
             record_payment($b, from_cents(to_cents($amount)), $method, mb_substr(post('note'), 0, 255) ?: null, $uid);
             flash('Payment recorded.');
+            break;
+        case 'refund': // writes down a refund the property made itself; owners and managers only
+            if (!can('bookings.override')) abort(403);
+            $amount = post('amount');
+            if (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount)) { flash('Enter the amount you refunded.', 'err'); break; }
+            [, $err] = record_refund($b, (int)post('payment_id'), from_cents(to_cents($amount)), mb_substr(post('note'), 0, 255), $uid);
+            $err ? flash($err, 'err') : flash('Refund recorded.');
             break;
         case 'note':
             $body = mb_substr(post('body'), 0, 2000);
@@ -119,6 +126,9 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
   <div class="stat"><span>Balance</span><b><?= h(money($balance, $b['currency'])) ?></b></div>
 </div>
 
+<?php if ($b['awaiting_approval'] && $b['approval_expires_at'] && to_cents($b['amount_paid']) === 0): ?>
+  <div class="flash warn" role="status">Approve or decline before <b><?= h(nice_datetime($b['approval_expires_at'])) ?></b>. After that the request ends and the dates are free again.</div>
+<?php endif; ?>
 <?php if ($b['status'] === 'payment_conflict'): ?>
   <div class="flash err" role="alert"><b>Payment conflict.</b> The guest paid, but the rooms were no longer free (or the amount was wrong). Contact the guest to move the stay or refund them, then confirm or cancel here.</div>
 <?php endif; ?>
@@ -138,7 +148,7 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
     <form method="post" action="<?= h($self) ?>" class="form" data-confirm="Cancel this booking and free its dates?">
       <?= csrf_field() ?><input type="hidden" name="do" value="cancel">
       <?= field('reason', ['label' => 'Reason (the guest sees this in the email log only)', 'required' => true, 'maxlen' => 255], '') ?>
-      <?php if (to_cents($b['amount_paid']) > 0): ?><p class="small muted">Refunds are not automatic. Refund the guest from your gateway or by hand.</p><?php endif; ?>
+      <?php if (to_cents($b['amount_paid']) > 0): ?><p class="small muted">Refunds are not automatic. Refund the guest from your gateway or by hand, then record it under Payments.</p><?php endif; ?>
       <button class="btn danger" type="submit">Cancel booking</button>
     </form>
   </details>
@@ -184,7 +194,7 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
     <h2>Payments</h2>
     <?php if (!$payments): ?><p class="muted">No payments yet.</p><?php else: ?>
     <table class="table"><thead><tr><th>When</th><th>How</th><th>Status</th><th class="num">Amount</th></tr></thead><tbody>
-      <?php foreach ($payments as $pay): ?><tr><td class="small"><?= h(nice_datetime($pay['created_at'])) ?></td><td class="small"><?= h($pay['provider'] === 'manual' ? (MANUAL_PAYMENT_METHODS[$pay['method']] ?? 'Manual') : (PAYMENT_GATEWAYS[$pay['provider']]['name'] ?? $pay['provider'])) ?><?= $pay['note'] ? '<br>' . h($pay['note']) : '' ?></td><td><?= badge(ucfirst($pay['status']), $pay['status'] === 'success' ? 'ok' : ($pay['status'] === 'pending' ? 'warn' : 'err')) ?></td><td class="num"><?= h(money($pay['amount'], $pay['currency'])) ?></td></tr><?php endforeach; ?>
+      <?php foreach ($payments as $pay): ?><tr><td class="small"><?= h(nice_datetime($pay['created_at'])) ?></td><td class="small"><?= h($pay['provider'] === 'manual' ? (MANUAL_PAYMENT_METHODS[$pay['method']] ?? 'Manual') : (PAYMENT_GATEWAYS[$pay['provider']]['name'] ?? $pay['provider'])) ?><?= $pay['note'] ? '<br>' . h($pay['note']) : '' ?></td><td><?= badge(ucfirst($pay['status']), $pay['status'] === 'success' ? 'ok' : (in_array($pay['status'], ['pending', 'refunded'], true) ? 'warn' : 'err')) ?></td><td class="num"><?= $pay['status'] === 'refunded' ? '−' : '' ?><?= h(money($pay['amount'], $pay['currency'])) ?></td></tr><?php endforeach; ?>
     </tbody></table>
     <?php endif; ?>
     <?php if ($manage && !in_array($b['status'], ['expired', 'cancelled'], true)): ?>
@@ -196,6 +206,18 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
       <?= field('note', ['label' => 'Note', 'maxlen' => 255], '') ?>
       <button class="btn" type="submit">Record payment</button>
     </form>
+    <?php endif; ?>
+    <?php if ($manage && can('bookings.override') && ($canRefund = refundable_payments($b))): $first = reset($canRefund); ?>
+    <details class="policy"><summary>Record a refund</summary>
+    <form method="post" action="<?= h($self) ?>" class="form" data-confirm="Record this refund? Make sure you have already sent the money back to the guest.">
+      <?= csrf_field() ?><input type="hidden" name="do" value="refund">
+      <p class="small muted">This only writes the refund down. Send the money back from your own payment account first.</p>
+      <?= field('payment_id', ['label' => 'Which payment', 'type' => 'select', 'options' => array_map(fn($x) => nice_date($x['created_at']) . ' · ' . money($x['amount'], $x['currency'])
+          . ' (' . money(from_cents($x['left_cents']), $x['currency']) . ' left)' . ($x['status'] === 'rejected' ? ' · wrong amount' : ''), $canRefund)], (string)$first['id']) ?>
+      <?= field('amount', ['label' => 'Amount refunded', 'required' => true], from_cents($first['left_cents'])) ?>
+      <?= field('note', ['label' => 'Reason or reference', 'maxlen' => 255], '') ?>
+      <button class="btn" type="submit">Record refund</button>
+    </form></details>
     <?php endif; ?>
 
     <h2>Notes</h2>

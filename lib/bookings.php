@@ -8,6 +8,7 @@ const BOOKING_STATUS_LABELS = ['pending' => 'Pending', 'confirmed' => 'Confirmed
     'checked_out' => 'Checked out', 'no_show' => 'No-show', 'expired' => 'Expired', 'payment_conflict' => 'Payment conflict'];
 const PAYMENT_STATUS_LABELS = ['unpaid' => 'Unpaid', 'deposit_paid' => 'Deposit paid', 'paid' => 'Paid', 'refunded' => 'Refunded'];
 const MANUAL_PAYMENT_METHODS = ['cash' => 'Cash', 'card' => 'Card', 'bank_transfer' => 'Bank transfer'];
+const DEFAULT_APPROVAL_HOURS = 24;
 const BOOKING_SOURCES = ['website' => 'Website', 'manual' => 'Manual', 'ota' => 'OTA'];
 
 // "OTA · Airbnb" for bookings made from an OTA block, else the plain source name.
@@ -65,7 +66,7 @@ function secure_booking_nights(array $b, string $reason = 'booked'): bool
 }
 
 /**
- * Confirms a booking (payment received, owner approval or auto-confirm). $o: provider, amount, payment_id, method.
+ * Confirms a booking (payment received, owner approval or auto-confirm). $o: provider, amount, payment_row (its payments.id), method.
  * Returns true, or false when the rooms were taken meanwhile (booking becomes payment_conflict if money was paid).
  */
 function confirm_booking(array $b, array $o = []): bool
@@ -76,17 +77,19 @@ function confirm_booking(array $b, array $o = []): bool
         $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ? FOR UPDATE', [$b['id'], $b['property_id']]);
         $amount = $o['amount'] ?? '0.00';
         $alreadyLive = in_array($b['status'], ['confirmed', 'checked_in', 'checked_out'], true);
+        // The gateway payment becomes 'success' in this same transaction: both happen or neither does.
+        if (!empty($o['payment_row']) && !settle_payment_row((int)$o['payment_row'], 'success')) { $pdo->rollBack(); return true; }
         if (!$alreadyLive) {
             if (!in_array($b['status'], ['pending', 'expired', 'payment_conflict'], true) || !secure_booking_nights($b)) {
                 $pdo->rollBack();
-                if (to_cents($amount) > 0) mark_payment_conflict($b, 'The rooms were no longer free when the payment arrived.', $amount);
+                if (to_cents($amount) > 0) mark_payment_conflict($b, 'The rooms were no longer free when the payment arrived.', $amount, $o['payment_row'] ?? null);
                 return false;
             }
         }
         $paid = from_cents(to_cents($b['amount_paid']) + to_cents($amount));
         update_where('bookings', [
             'status' => $alreadyLive ? $b['status'] : 'confirmed', 'confirmed_at' => $b['confirmed_at'] ?? now(),
-            'commission_rate_snapshot' => $alreadyLive ? $b['commission_rate_snapshot'] : plan_commission_rate((int)$b['property_id']), 'hold_expires_at' => null, 'awaiting_approval' => 0,
+            'commission_rate_snapshot' => $alreadyLive ? $b['commission_rate_snapshot'] : plan_commission_rate((int)$b['property_id']), 'hold_expires_at' => null, 'awaiting_approval' => 0, 'approval_expires_at' => null, 'approval_remind_at' => null,
             'payment_method' => $o['method'] ?? $o['provider'] ?? $b['payment_method'], 'amount_paid' => $paid,
             'payment_status' => payment_status_for($paid, $b['deposit_due'], $b['total']), 'updated_at' => now(),
         ], 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
@@ -107,14 +110,31 @@ function confirm_booking(array $b, array $o = []): bool
     return true;
 }
 
-function mark_payment_conflict(array $b, string $why, string $amount): void
+// $paymentRow: payments.id to settle in the same transaction, as $rowStatus ('success' = the money counts, 'rejected' = wrong amount).
+function mark_payment_conflict(array $b, string $why, string $amount, ?int $paymentRow = null, string $rowStatus = 'success'): void
 {
-    $paid = from_cents(to_cents($b['amount_paid']) + to_cents($amount));
-    q("UPDATE bookings SET status = 'payment_conflict', amount_paid = ?, payment_status = ?, hold_expires_at = NULL, updated_at = NOW() WHERE id = ? AND property_id = ?",
-        [$paid, payment_status_for($paid, $b['deposit_due'], $b['total']), $b['id'], $b['property_id']]);
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ? FOR UPDATE', [$b['id'], $b['property_id']]);
+        if ($paymentRow && !settle_payment_row($paymentRow, $rowStatus)) { $pdo->rollBack(); return; }
+        $paid = from_cents(to_cents($b['amount_paid']) + to_cents($amount));
+        update_where('bookings', ['status' => 'payment_conflict', 'amount_paid' => $paid, 'payment_status' => payment_status_for($paid, $b['deposit_due'], $b['total']),
+            'hold_expires_at' => null, 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
     $b = reload_booking($b);
     log_activity('payment.conflict', ['property_id' => (int)$b['property_id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'why' => $why, 'amount' => $amount]]);
     queue_conflict_alerts($b, $why);
+}
+
+// Gives a gateway payment its result, once. False if it already had a final one. Call it inside the transaction that changes the booking.
+function settle_payment_row(int $id, string $status): bool
+{
+    return q("UPDATE payments SET status = ?, applied = 1, updated_at = ? WHERE id = ? AND status NOT IN ('success', 'rejected', 'chargedback', 'refunded')", [$status, now(), $id])->rowCount() === 1;
 }
 
 // Guest chose pay at property / bank transfer. Auto-confirm (pay at property only, if the owner switched it on) or wait for approval.
@@ -127,7 +147,9 @@ function choose_manual_payment(array $b, string $provider): bool
     try {
         $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ? FOR UPDATE', [$b['id'], $b['property_id']]);
         if ($b['status'] !== 'pending' || !secure_booking_nights($b, 'booking_hold')) { $pdo->rollBack(); return false; }
-        update_where('bookings', ['awaiting_approval' => 1, 'hold_expires_at' => null, 'payment_method' => $provider, 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
+        $hours = max(1, (int)($p['approval_hours'] ?? DEFAULT_APPROVAL_HOURS));
+        update_where('bookings', ['awaiting_approval' => 1, 'hold_expires_at' => null, 'approval_expires_at' => date('Y-m-d H:i:s', time() + $hours * 3600),
+            'approval_remind_at' => date('Y-m-d H:i:s', time() + $hours * 1800), 'payment_method' => $provider, 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -140,11 +162,45 @@ function choose_manual_payment(array $b, string $provider): bool
     return true;
 }
 
+/**
+ * Cron: requests nobody answered in time end and free their dates; the property gets one reminder half way.
+ * Requests with money recorded on them are left for the property to decide.
+ */
+function expire_approvals(): array
+{
+    $out = ['expired' => 0, 'reminded' => 0];
+    $pdo = db();
+    $open = "status = 'pending' AND awaiting_approval = 1 AND amount_paid = 0";
+    foreach (rows("SELECT id, property_id FROM bookings WHERE $open AND approval_expires_at <= ? ORDER BY id LIMIT 100", [now()]) as $x) {
+        $pdo->beginTransaction();
+        try {
+            // Locked and checked again: the property may be approving it right now.
+            $b = row("SELECT * FROM bookings WHERE id = ? AND property_id = ? AND $open AND approval_expires_at <= ? FOR UPDATE", [$x['id'], $x['property_id'], now()]);
+            if (!$b) { $pdo->rollBack(); continue; }
+            $b = release_booking($b, 'expired');
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        log_activity('booking.approval_expired', ['property_id' => (int)$b['property_id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference']]]);
+        queue_guest_email($b, 'request_expired');
+        queue_owner_email($b, 'approval_expired');
+        $out['expired']++;
+    }
+    foreach (rows("SELECT * FROM bookings WHERE $open AND approval_remind_at <= ? ORDER BY id LIMIT 100", [now()]) as $b) {
+        if (q('UPDATE bookings SET approval_remind_at = NULL WHERE id = ? AND property_id = ? AND approval_remind_at IS NOT NULL', [$b['id'], $b['property_id']])->rowCount() !== 1) continue;
+        queue_owner_email($b, 'approval_reminder');
+        $out['reminded']++;
+    }
+    return $out;
+}
+
 // Frees the dates and sets a final status (expired after a failed payment, or cancelled).
 function release_booking(array $b, string $status, ?string $by = null, ?string $reason = null): array
 {
     q('DELETE FROM availability_blocks WHERE property_id = ? AND booking_id = ?', [$b['property_id'], $b['id']]);
-    $data = ['status' => $status, 'hold_expires_at' => null, 'awaiting_approval' => 0, 'updated_at' => now()];
+    $data = ['status' => $status, 'hold_expires_at' => null, 'awaiting_approval' => 0, 'approval_expires_at' => null, 'approval_remind_at' => null, 'updated_at' => now()];
     if ($status === 'cancelled') $data += ['cancelled_at' => now(), 'cancelled_by' => $by, 'cancel_reason' => $reason ? mb_substr($reason, 0, 255) : null];
     update_where('bookings', $data, 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
     $b = reload_booking($b);
@@ -172,13 +228,66 @@ function guest_can_cancel(array $b, array $p): bool
 
 function record_payment(array $b, string $amount, string $method, ?string $note, ?int $userId): array
 {
-    insert('payments', ['property_id' => $b['property_id'], 'booking_id' => $b['id'], 'provider' => 'manual', 'amount' => $amount, 'currency' => $b['currency'],
-        'status' => 'success', 'method' => $method, 'note' => $note, 'recorded_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
-    $paid = from_cents(to_cents($b['amount_paid']) + to_cents($amount));
-    update_where('bookings', ['amount_paid' => $paid, 'payment_status' => payment_status_for($paid, $b['deposit_due'], $b['total']), 'updated_at' => now()],
-        'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ? FOR UPDATE', [$b['id'], $b['property_id']]);
+        insert('payments', ['property_id' => $b['property_id'], 'booking_id' => $b['id'], 'provider' => 'manual', 'amount' => $amount, 'currency' => $b['currency'],
+            'status' => 'success', 'method' => $method, 'note' => $note, 'recorded_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+        $paid = from_cents(to_cents($b['amount_paid']) + to_cents($amount));
+        update_where('bookings', ['amount_paid' => $paid, 'payment_status' => payment_status_for($paid, $b['deposit_due'], $b['total']), 'updated_at' => now()],
+            'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
     log_activity('payment.recorded', ['property_id' => (int)$b['property_id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'amount' => $amount, 'method' => $method, 'note' => $note]]);
     return reload_booking($b);
+}
+
+// Payments of a booking that can still be given back, with what is left of each: [id => row + left_cents].
+function refundable_payments(array $b): array
+{
+    $out = [];
+    foreach (rows("SELECT p.*, (SELECT COALESCE(SUM(r.amount), 0) FROM payments r WHERE r.property_id = p.property_id AND r.refund_of_id = p.id AND r.status = 'refunded') AS refunded
+        FROM payments p WHERE p.property_id = ? AND p.booking_id = ? AND p.status IN ('success', 'rejected') ORDER BY p.id", [$b['property_id'], $b['id']]) as $p) {
+        $p['left_cents'] = to_cents($p['amount']) - to_cents($p['refunded']);
+        if ($p['left_cents'] > 0) $out[(int)$p['id']] = $p;
+    }
+    return $out;
+}
+
+/**
+ * Writes down a refund the property has ALREADY made itself (gateway account, cash, transfer). No money moves here.
+ * Returns [booking, error or null]. A refund of a rejected (wrong amount) payment doesn't change what counts as paid.
+ */
+function record_refund(array $b, int $paymentId, string $amount, string $note, ?int $userId): array
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ? FOR UPDATE', [$b['id'], $b['property_id']]);
+        $pay = refundable_payments($b)[$paymentId] ?? null;
+        $cents = to_cents($amount);
+        $err = !$pay ? 'Choose a payment that has not been fully refunded.'
+            : ($cents <= 0 ? 'Enter the amount you refunded.' : ($cents > $pay['left_cents'] ? 'Only ' . money(from_cents($pay['left_cents']), $pay['currency']) . ' of that payment is left to refund.' : null));
+        if ($err) { $pdo->rollBack(); return [$b, $err]; }
+        insert('payments', ['property_id' => $b['property_id'], 'booking_id' => $b['id'], 'refund_of_id' => $paymentId, 'provider' => $pay['provider'], 'method' => $pay['method'],
+            'amount' => from_cents($cents), 'currency' => $pay['currency'], 'status' => 'refunded', 'note' => mb_substr($note, 0, 255) ?: null, 'recorded_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+        if ($pay['status'] === 'success') {
+            $paid = max(0, to_cents($b['amount_paid']) - $cents);
+            update_where('bookings', ['amount_paid' => from_cents($paid), 'payment_status' => $paid > 0 ? payment_status_for(from_cents($paid), $b['deposit_due'], $b['total']) : 'refunded',
+                'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    log_activity('payment.refund_recorded', ['property_id' => (int)$b['property_id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'],
+        'meta' => ['reference' => $b['reference'], 'payment' => $paymentId, 'amount' => from_cents($cents), 'currency' => $pay['currency'], 'note' => $note]]);
+    return [reload_booking($b), null];
 }
 
 /**
@@ -204,56 +313,123 @@ function process_payhere_notification(array $post): array
 /**
  * Records an already VERIFIED gateway payment and moves the booking. $v = a gateway's verifyNotification() result.
  * $retryable: a failed payment may still succeed later under the same payment id. Returns [http_status, text].
+ * One at a time per booking: gateways repeat notifications, and a return page can arrive together with one.
  */
 function apply_gateway_payment(array $b, array $p, string $provider, array $v, string $raw, ?string $method, bool $retryable = false): array
 {
+    $lock = 'pay:' . substr(hash('sha256', env('DB_NAME') . ':' . $b['id']), 0, 40);
+    if ((int)val('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) return [503, 'Busy'];
+    try {
+        return settle_gateway_payment(reload_booking($b), $p, $provider, $v, $raw, $method, $retryable);
+    } finally {
+        val('SELECT RELEASE_LOCK(?)', [$lock]);
+    }
+}
+
+/**
+ * The payment is written first as 'pending' (applied = 0 when the money is in), and gets its result in the same transaction as the booking.
+ * If the server stops in between, the gateway's next notification or recover_unapplied_payments() finishes the job.
+ */
+function settle_gateway_payment(array $b, array $p, string $provider, array $v, string $raw, ?string $method, bool $retryable): array
+{
     $ref = $b['reference'];
     $pid = $v['payment_id'] !== '' ? $v['payment_id'] : null;
+    $log = fn(string $action, array $meta = []) => log_activity($action, ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $ref] + $meta]);
 
     // Idempotency: one row per provider payment id; a final status is processed once only.
-    $existing = $pid ? row("SELECT * FROM payments WHERE provider = ? AND provider_payment_id = ?", [$provider, $pid]) : null;
+    $existing = isset($v['row_id']) ? row('SELECT * FROM payments WHERE id = ? AND property_id = ?', [$v['row_id'], $p['id']])
+        : ($pid ? row('SELECT * FROM payments WHERE provider = ? AND provider_payment_id = ?', [$provider, $pid]) : null);
+    $status = $v['status'];
     $finals = $retryable ? ['success', 'rejected', 'chargedback'] : ['success', 'failed', 'cancelled', 'rejected', 'chargedback'];
-    if ($existing && in_array($existing['status'], $finals, true) && !($existing['status'] === 'success' && $v['status'] === 'chargedback')) {
+    if ($existing && in_array($existing['status'], $finals, true) && !($existing['status'] === 'success' && $status === 'chargedback')) {
         return [200, 'Already processed'];
     }
-    $status = $v['status'];
-    $expected = to_cents($b['deposit_due']) > 0 ? $b['deposit_due'] : $b['total'];
-    $mismatch = $status === 'success' && (to_cents($v['amount']) !== to_cents($expected) || strtoupper($v['currency']) !== strtoupper($b['currency']));
-    $rowStatus = $mismatch ? 'rejected' : $status;
-    $data = ['property_id' => $b['property_id'], 'booking_id' => $b['id'], 'provider' => $provider, 'provider_payment_id' => $pid, 'amount' => from_cents(to_cents($v['amount'])),
-        'currency' => mb_substr($v['currency'] ?: $b['currency'], 0, 3), 'status' => $rowStatus, 'method' => $method,
-        'raw_payload' => $raw, 'updated_at' => now()];
-    if ($existing) update_where('payments', $data, 'id = ?', [$existing['id']]);
-    else insert('payments', $data + ['created_at' => now()]);
+    if ($status === 'chargedback') return apply_chargeback($b, $provider, $existing, $v, $raw, $method);
 
-    if ($mismatch) {
-        log_activity('payment.amount_mismatch', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'],
-            'meta' => ['reference' => $ref, 'paid' => $v['amount'] . ' ' . $v['currency'], 'expected' => $expected . ' ' . $b['currency']]]);
-        mark_payment_conflict($b, "Paid {$v['amount']} {$v['currency']} but {$expected} {$b['currency']} was due.", '0.00');
+    $expected = to_cents($b['deposit_due']) > 0 ? $b['deposit_due'] : $b['total'];
+    $data = ['provider_payment_id' => $pid, 'amount' => from_cents(to_cents($v['amount'])), 'currency' => mb_substr($v['currency'] ?: $b['currency'], 0, 3), 'method' => $method,
+        'raw_payload' => $raw, 'applied' => $status === 'success' ? 0 : 1, 'updated_at' => now()];
+    if ($existing) {
+        $rowId = (int)$existing['id'];
+        update_where('payments', $data, 'id = ?', [$rowId]);
+    } else $rowId = insert('payments', $data + ['property_id' => $b['property_id'], 'booking_id' => $b['id'], 'provider' => $provider, 'status' => 'pending', 'created_at' => now()]);
+
+    if ($status === 'success' && (to_cents($v['amount']) !== to_cents($expected) || strtoupper($v['currency']) !== strtoupper($b['currency']))) {
+        $log('payment.amount_mismatch', ['paid' => $v['amount'] . ' ' . $v['currency'], 'expected' => $expected . ' ' . $b['currency']]);
+        mark_payment_conflict($b, "Paid {$v['amount']} {$v['currency']} but {$expected} {$b['currency']} was due.", '0.00', $rowId, 'rejected');
         return [200, 'Amount mismatch recorded'];
     }
     switch ($status) {
         case 'success':
-            confirm_booking($b, ['provider' => $provider, 'amount' => from_cents(to_cents($v['amount']))]);
+            if (isset($GLOBALS['__before_payment_confirm'])) ($GLOBALS['__before_payment_confirm'])(); // test hook: the server stops here
+            confirm_booking($b, ['provider' => $provider, 'amount' => from_cents(to_cents($v['amount'])), 'payment_row' => $rowId]);
             return [200, 'OK'];
         case 'pending':
             return [200, 'Pending'];
-        case 'chargedback':
-            log_activity('payment.chargeback', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $ref]]);
-            queue_conflict_alerts($b, PAYMENT_GATEWAYS[$provider]['name'] . ' reported a chargeback for this booking.');
-            return [200, 'Chargeback recorded'];
         default: // failed or cancelled → free the dates
             if ($retryable) { // the guest can try another card on the same page, so the hold runs on
-                log_activity('payment.declined', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $ref, 'provider' => $provider]]);
+                settle_payment_row($rowId, $status);
+                $log('payment.declined', ['status' => $status]);
                 return [200, 'Declined'];
             }
             if ($b['status'] === 'pending') {
                 $b = release_booking($b, 'expired');
-                log_activity('payment.failed', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $ref, 'status' => $status]]);
+                $log('payment.failed', ['status' => $status]);
                 queue_guest_email($b, 'payment_failed');
             }
+            settle_payment_row($rowId, $status);
             return [200, 'Released'];
     }
+}
+
+// The bank took the money back: it no longer counts as paid. The booking itself is left for the property to decide.
+function apply_chargeback(array $b, string $provider, ?array $existing, array $v, string $raw, ?string $method): array
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ? FOR UPDATE', [$b['id'], $b['property_id']]);
+        if ($existing) {
+            $left = refundable_payments($b)[(int)$existing['id']]['left_cents'] ?? 0;
+            // Keeps the amount that was paid; the notification may carry a different one.
+            update_where('payments', ['status' => 'chargedback', 'applied' => 1, 'raw_payload' => $raw, 'updated_at' => now()], 'id = ?', [$existing['id']]);
+            if ($existing['status'] === 'success') {
+                $paid = from_cents(max(0, to_cents($b['amount_paid']) - $left));
+                update_where('bookings', ['amount_paid' => $paid, 'payment_status' => payment_status_for($paid, $b['deposit_due'], $b['total']), 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $b['property_id']]);
+            }
+        } else {
+            insert('payments', ['property_id' => $b['property_id'], 'booking_id' => $b['id'], 'provider' => $provider, 'provider_payment_id' => $v['payment_id'] !== '' ? $v['payment_id'] : null,
+                'amount' => from_cents(abs(to_cents($v['amount']))), 'currency' => mb_substr($v['currency'] ?: $b['currency'], 0, 3), 'status' => 'chargedback', 'method' => $method,
+                'raw_payload' => $raw, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    $b = reload_booking($b);
+    log_activity('payment.chargeback', ['property_id' => (int)$b['property_id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference']]]);
+    queue_conflict_alerts($b, PAYMENT_GATEWAYS[$provider]['name'] . ' reported a chargeback for this booking.', 'The money was taken back, so it no longer counts as paid. Please contact the guest.');
+    return [200, 'Chargeback recorded'];
+}
+
+// Cron: payments whose money is in but that never reached their booking (the server stopped half way). Returns how many were finished.
+function recover_unapplied_payments(int $limit = 20): int
+{
+    $n = 0;
+    foreach (rows('SELECT * FROM payments WHERE applied = 0 AND updated_at < ? ORDER BY id LIMIT ' . $limit, [date('Y-m-d H:i:s', time() - 120)]) as $pay) {
+        try {
+            $b = row('SELECT * FROM bookings WHERE id = ? AND property_id = ?', [$pay['booking_id'], $pay['property_id']]);
+            [$code] = apply_gateway_payment($b, booking_property($b), $pay['provider'], ['row_id' => (int)$pay['id'], 'payment_id' => (string)$pay['provider_payment_id'],
+                'amount' => $pay['amount'], 'currency' => $pay['currency'], 'status' => 'success'], (string)$pay['raw_payload'], $pay['method'], $pay['provider'] === 'payments_lk');
+            if ($code !== 200) continue;
+            log_activity('payment.recovered', ['property_id' => (int)$pay['property_id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'payment' => (int)$pay['id']]]);
+            $n++;
+        } catch (Throwable $e) {
+            error_log('[tdd-booking] payment ' . $pay['id'] . ' could not be applied: ' . $e->getMessage());
+        }
+    }
+    return $n;
 }
 
 /**
@@ -283,14 +459,7 @@ function apply_payments_lk_payment(array $p, PaymentsLkGateway $g, array $v, str
     }
     $b = is_valid_reference($v['order_id']) ? row('SELECT * FROM bookings WHERE property_id = ? AND reference = ?', [$p['id'], $v['order_id']]) : null;
     if (!$b || $v['payment_id'] === '') return [200, 'Ignored: not a booking'];
-    // The webhook and the return page can arrive together: one at a time per payment.
-    $lock = 'plk:' . substr(hash('sha256', $v['payment_id']), 0, 40);
-    if ((int)val('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) return [503, 'Busy'];
-    try {
-        return apply_gateway_payment(reload_booking($b), $p, 'payments_lk', $v, $raw, $v['method'], true);
-    } finally {
-        val('SELECT RELEASE_LOCK(?)', [$lock]);
-    }
+    return apply_gateway_payment($b, $p, 'payments_lk', $v, $raw, $v['method'], true);
 }
 
 // Return page: if the webhook has not arrived yet, ask payments.lk about the checkout. Never trusts the URL itself.

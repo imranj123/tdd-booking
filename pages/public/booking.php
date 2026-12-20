@@ -213,7 +213,7 @@ if ($sub === 'details') {
         if (!$errors) {
             try {
                 $b = create_hold($p, $search, $sel, ['name' => $v['name'], 'email' => mb_strtolower($v['email']), 'phone' => '+' . $dial . ' ' . ltrim($num, '0'),
-                    'country' => $v['country'], 'special_requests' => ($v['special_requests'] ?? '') ?: null], 'website', ['addons' => $x['addons'], 'beds' => $x['beds']]);
+                    'country' => $v['country'], 'special_requests' => ($v['special_requests'] ?? '') ?: null], 'website', ['addons' => $x['addons'], 'beds' => $x['beds'], 'visitor' => client_ip()]);
                 redirect($url('/review/' . $b['manage_token']));
             } catch (HoldConflict $e) {
                 flash(t($e->getMessage()), 'err');

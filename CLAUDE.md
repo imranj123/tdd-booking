@@ -12,6 +12,11 @@ Properties can also use their own domain (book.clientsite.com → CNAME to the p
 - TDD bills properties by monthly fee, commission or both (undecided). Every booking must record its value
   (`bookings.total`) and freeze the commission rate (`commission_rate_snapshot`).
 - Money is `DECIMAL(12,2)`. Never use floats for stored amounts.
+- Commission: website bookings by default, never OTA. A no-show counts what was kept; refunds reduce it (`commission_base_cents`).
+  Statements are in the property's currency; a converted line keeps its `fx_rate`. Issued statements never change: later
+  changes become credit/correction lines on the next one. A voided month is billed again only with "Create a new statement".
+- A gateway payment gets its final status in the same transaction as its booking (`settle_payment_row`). Never mark one 'success' on its own.
+- Refunds are only written down (`record_refund`); the property sends the money itself.
 
 ## Tenancy (most important rule)
 - Every tenant-owned table has `property_id`, and **every query on it must filter by `property_id`**.

@@ -24,7 +24,7 @@ if (isset($params['id'])) {
 <p class="muted small"><?= $st['status'] === 'paid' ? 'Paid ' . h(nice_date($st['paid_at'])) . '. Thank you.' : 'Please pay by ' . h(nice_date($st['due_at'])) . ' by bank transfer, quoting ' . h($st['number']) . '.' ?></p>
 <div class="table-wrap card"><table class="table">
   <thead><tr><th>Booking</th><th>Description</th><th class="num">Base</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
-  <tbody><?php foreach ($lines as $l): ?><tr><td><?= $l['booking_id'] ? '<a href="/dashboard/bookings/' . (int)$l['booking_id'] . '">' . h($l['reference']) . '</a>' : h(ucfirst($l['kind'])) ?></td><td><?= h($l['description']) ?></td>
+  <tbody><?php foreach ($lines as $l): ?><tr><td><?= $l['booking_id'] ? '<a href="/dashboard/bookings/' . (int)$l['booking_id'] . '">' . h($l['reference']) . '</a>' : h(STATEMENT_LINE_KINDS[$l['kind']]) ?></td><td><?= h($l['description']) ?></td>
     <td class="num"><?= $l['kind'] === 'manual' ? '' : h(money($l['base'], $st['currency'])) ?></td><td class="num"><?= h(pct($l['rate'])) ?></td><td class="num"><?= h(money($l['amount'], $st['currency'])) ?></td></tr><?php endforeach; ?>
   <?php if (!$lines): ?><tr><td colspan="5" class="muted">No bookings with commission this month.</td></tr><?php endif; ?></tbody>
 </table></div>

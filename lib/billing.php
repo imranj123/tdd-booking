@@ -4,11 +4,13 @@ declare(strict_types=1);
 // TDD billing: one monthly statement per property (monthly fee and/or commission). TDD never touches guest money;
 // statements are what the property owes TDD.
 // - A booking is billed in the month the guest checks out (after the stay), at its frozen commission_rate_snapshot.
-// - Base: total excl. service charge and VAT (plan default) or incl.; only the plan's sources (website + manual by default).
-// - A booking cancelled after its statement was issued gets a credit line on the next statement.
+// - Base: total excl. service charge and VAT (plan default) or incl.; only the plan's sources (website by default, never OTA).
+// - Amounts are in the property's currency. Anything converted keeps its rate on the line.
+// - A booking cancelled, refunded or repriced after its statement was issued gets a credit/correction line on the next statement.
 // - Generating again never duplicates: drafts are recalculated, issued statements are never changed.
 
 const STATEMENT_STATUSES = ['draft' => 'Draft', 'issued' => 'Issued', 'paid' => 'Paid', 'void' => 'Void'];
+const STATEMENT_LINE_KINDS = ['booking' => 'Commission', 'cancellation' => 'Credit', 'correction' => 'Correction', 'manual' => 'Adjustment'];
 const STATEMENT_DUE_DAYS = 14;
 const BILLABLE_STATUSES = ['confirmed', 'checked_in', 'checked_out', 'no_show'];
 
@@ -23,24 +25,73 @@ function set_platform_setting(string $name, string $value): void
     q('INSERT INTO platform_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)', [$name, $value]);
 }
 
-function plan_sources(array $plan): array { return array_values(array_filter(explode(',', (string)($plan['commission_sources'] ?? 'website,manual')))); }
+// Which bookings a plan charges commission on. OTA bookings (Airbnb, Booking.com …) never pay commission, whatever an old plan says.
+function plan_sources(array $plan): array { return array_values(array_diff(array_filter(explode(',', (string)($plan['commission_sources'] ?? 'website,manual'))), ['ota'])); }
 
+function plan_takes_commission(array $plan, string $source): bool
+{
+    return in_array($plan['billing_type'] ?? '', ['commission', 'hybrid'], true) && in_array($source, plan_sources($plan), true);
+}
+
+// Money given back on booking b: refunds of payments that counted, and chargebacks.
+const BOOKING_REFUNDED_SQL = "(SELECT COALESCE(SUM(x.amount), 0) FROM payments x LEFT JOIN payments o ON o.id = x.refund_of_id AND o.property_id = x.property_id
+    WHERE x.property_id = b.property_id AND x.booking_id = b.id AND ((x.status = 'refunded' AND o.status = 'success') OR x.status = 'chargedback'))";
+
+/**
+ * Commission base of a booking, in its own currency. A no-show counts only what the property kept; a refund takes off the refunded share
+ * (not when the guest paid the full price again afterwards).
+ */
 function commission_base_cents(array $b, array $plan): int
 {
-    if (($plan['commission_base'] ?? 'excl_tax') === 'incl_tax') return to_cents($b['total']);
-    $taxes = to_cents($b['service_charge'] ?? '0') + to_cents($b['vat'] ?? '0');
-    $pb = json_decode((string)($b['price_breakdown'] ?? ''), true) ?: [];
-    // Price override: the taxes were worked out on the engine price, so scale them to the agreed total.
-    if ($b['override_reason'] && isset($pb['engine_total']) && to_cents($pb['engine_total']) > 0) $taxes = (int)round($taxes * to_cents($b['total']) / to_cents($pb['engine_total']));
-    return max(0, to_cents($b['total']) - $taxes);
+    $total = to_cents($b['total']);
+    if ($total <= 0) return 0;
+    if (($plan['commission_base'] ?? 'excl_tax') === 'incl_tax') $base = $total;
+    else {
+        $taxes = to_cents($b['service_charge'] ?? '0') + to_cents($b['vat'] ?? '0');
+        $pb = json_decode((string)($b['price_breakdown'] ?? ''), true) ?: [];
+        // Price override: the taxes were worked out on the engine price, so scale them to the agreed total.
+        if ($b['override_reason'] && isset($pb['engine_total']) && to_cents($pb['engine_total']) > 0) $taxes = (int)round($taxes * $total / to_cents($pb['engine_total']));
+        $base = max(0, $total - $taxes);
+    }
+    $paid = max(0, to_cents($b['amount_paid']));
+    if ($b['status'] === 'no_show') $kept = min($paid, $total);
+    else {
+        $refunded = to_cents($b['refunded_sum'] ?? val('SELECT ' . BOOKING_REFUNDED_SQL . ' FROM bookings b WHERE b.id = ? AND b.property_id = ?', [$b['id'], $b['property_id']]));
+        $kept = $total - min($refunded, max(0, $total - $paid));
+    }
+    return $kept === $total ? $base : (int)round($base * $kept / $total);
 }
 
 function month_bounds(string $month): array { return [$month . '-01 00:00:00', date('Y-m-01 00:00:00', strtotime($month . '-01 +1 month'))]; }
 
-/** Creates (or recalculates, while still a draft) the statement of one property for 'YYYY-MM'. Returns it, or null without a plan. */
-function generate_statement(array $p, string $month): ?array
+// Rate for a statement, saved with it. Without a known rate nothing is billed (better than a wrong amount).
+function statement_fx(string $from, string $to): ?string
 {
-    $st = row('SELECT * FROM statements WHERE property_id = ? AND period_month = ?', [$p['id'], $month]);
+    if ($from === $to) return null;
+    $r = fx_rate($from, $to);
+    if ($r === null) throw new RuntimeException("No exchange rate from $from to $to yet, so this statement can't be worked out.");
+    return sprintf('%.8F', $r);
+}
+
+function fx_cents(int $cents, ?string $rate): int { return $rate === null ? $cents : (int)round($cents * (float)$rate); }
+
+// The month's live statement, or its latest voided one when it has not been replaced.
+function statement_for_month(int $pid, string $month): ?array
+{
+    return row("SELECT * FROM statements WHERE property_id = ? AND period_month = ? ORDER BY (status = 'void'), id DESC LIMIT 1", [$pid, $month]);
+}
+
+/**
+ * Creates (or recalculates, while still a draft) the statement of one property for 'YYYY-MM'. Returns it, or null without a plan.
+ * Statements are in the property's currency. A voided month stays void until $replaceVoid asks for a new one.
+ * Besides the month's own bookings it picks up: bookings of earlier, already issued months that became billable late,
+ * and the difference when a billed booking was cancelled, refunded or repriced since.
+ */
+function generate_statement(array $p, string $month, bool $replaceVoid = false): ?array
+{
+    $pid = (int)$p['id'];
+    $st = statement_for_month($pid, $month);
+    if ($st && $st['status'] === 'void' && $replaceVoid) $st = null;
     if ($st && $st['status'] !== 'draft') return $st;
     $plan = $p['plan_id'] ? row('SELECT * FROM plans WHERE id = ?', [$p['plan_id']]) : null;
     if (!$plan && !$st) return null;
@@ -48,41 +99,83 @@ function generate_statement(array $p, string $month): ?array
     $pdo->beginTransaction();
     try {
         if (!$st) {
-            $id = insert('statements', ['property_id' => $p['id'], 'period_month' => $month, 'plan_snapshot' => e_json($plan), 'currency' => 'LKR', // statements are always in LKR
+            $id = insert('statements', ['property_id' => $pid, 'period_month' => $month, 'plan_snapshot' => e_json($plan), 'currency' => $p['currency'],
                 'status' => 'draft', 'created_at' => now(), 'updated_at' => now()]);
             $st = row('SELECT * FROM statements WHERE id = ?', [$id]);
-            log_activity('statement.generated', ['property_id' => (int)$p['id'], 'user_id' => current_user()['id'] ?? null, 'entity_type' => 'statement', 'entity_id' => $id, 'meta' => ['period' => $month]]);
+            log_activity('statement.generated', ['property_id' => $pid, 'user_id' => current_user()['id'] ?? null, 'entity_type' => 'statement', 'entity_id' => $id, 'meta' => ['period' => $month]]);
         }
+        $sid = (int)$st['id'];
+        // A draft follows the property's currency, unless amounts were already typed in by hand.
+        $cur = $st['currency'];
+        if ($cur !== $p['currency'] && !val("SELECT id FROM statement_lines WHERE property_id = ? AND statement_id = ? AND kind = 'manual' LIMIT 1", [$pid, $sid])) $cur = $p['currency'];
         $plan = json_decode((string)$st['plan_snapshot'], true) ?: [];
-        q("DELETE FROM statement_lines WHERE property_id = ? AND statement_id = ? AND kind IN ('booking', 'cancellation')", [$p['id'], $st['id']]);
-        if (in_array($plan['billing_type'] ?? '', ['commission', 'hybrid'], true)) {
-            [$a, $z] = month_bounds($month);
-            $src = plan_sources($plan) ?: ['none'];
-            $in = implode(',', array_fill(0, count($src), '?'));
-            $st_in = implode(',', array_fill(0, count(BILLABLE_STATUSES), '?'));
-            $list = rows("SELECT b.* FROM bookings b WHERE b.property_id = ? AND b.check_out >= ? AND b.check_out < ? AND b.status IN ($st_in) AND b.source IN ($in)
-                AND b.commission_rate_snapshot IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM statement_lines l JOIN statements s ON s.id = l.statement_id AND s.property_id = l.property_id
-                    WHERE l.property_id = b.property_id AND l.booking_id = b.id AND l.kind = 'booking' AND s.status <> 'void' AND s.id <> ?)
-                ORDER BY b.check_out, b.id", array_merge([$p['id'], substr($a, 0, 10), substr($z, 0, 10)], BILLABLE_STATUSES, $src, [$st['id']]));
-            foreach ($list as $b) {
-                $base = commission_base_cents($b, $plan);
-                insert('statement_lines', ['property_id' => $p['id'], 'statement_id' => $st['id'], 'kind' => 'booking', 'booking_id' => $b['id'], 'reference' => $b['reference'],
-                    'description' => $b['guest_name'] . ' · ' . nice_date($b['check_in']) . ' → ' . nice_date($b['check_out']),
-                    'base' => from_cents($base), 'rate' => $b['commission_rate_snapshot'], 'amount' => from_cents(percent_of($base, $b['commission_rate_snapshot'])), 'created_at' => now()]);
+        $hasFee = in_array($plan['billing_type'] ?? '', ['monthly', 'hybrid'], true);
+        update_where('statements', ['currency' => $cur, 'fee_fx_rate' => $hasFee ? statement_fx('LKR', $cur) : null], 'id = ? AND property_id = ?', [$sid, $pid]);
+        q("DELETE FROM statement_lines WHERE property_id = ? AND statement_id = ? AND kind IN ('booking', 'cancellation', 'correction')", [$pid, $sid]);
+
+        $line = fn(string $kind, array $b, string $text, int $base, int $src, ?string $fx, $rate, int $amount) => insert('statement_lines', [
+            'property_id' => $pid, 'statement_id' => $sid, 'kind' => $kind, 'booking_id' => $b['id'], 'reference' => $b['reference'], 'description' => mb_substr($text, 0, 255),
+            'base' => from_cents($base), 'src_base' => from_cents($src), 'fx_rate' => $fx, 'rate' => $rate, 'amount' => from_cents($amount), 'created_at' => now()]);
+
+        // 1. Bookings never billed: this month's, and earlier ones that missed their own statement.
+        [$a, $z] = month_bounds($month);
+        $st_in = implode(',', array_fill(0, count(BILLABLE_STATUSES), '?'));
+        $earlier = [];
+        foreach (rows('SELECT b.*, ' . BOOKING_REFUNDED_SQL . " AS refunded_sum FROM bookings b WHERE b.property_id = ? AND b.check_out < ? AND b.status IN ($st_in)
+            AND b.commission_rate_snapshot IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM statement_lines l JOIN statements s ON s.id = l.statement_id AND s.property_id = l.property_id
+                WHERE l.property_id = b.property_id AND l.booking_id = b.id AND l.kind = 'booking' AND s.status <> 'void' AND s.id <> ?)
+            ORDER BY b.check_out, b.id", array_merge([$pid, substr($z, 0, 10)], BILLABLE_STATUSES, [$sid])) as $b) {
+            $bPlan = $plan;
+            $late = $b['check_out'] < substr($a, 0, 10);
+            if ($late) {
+                // Judged by the plan of its own month. An open draft or an unreplaced void of that month keeps its bookings.
+                $m = substr($b['check_out'], 0, 7);
+                if (!array_key_exists($m, $earlier)) $earlier[$m] = statement_for_month($pid, $m);
+                if ($own = $earlier[$m]) {
+                    if (!in_array($own['status'], ['issued', 'paid'], true)) continue;
+                    $bPlan = json_decode((string)$own['plan_snapshot'], true) ?: [];
+                }
             }
+            if (!plan_takes_commission($bPlan, (string)$b['source'])) continue;
+            $src = commission_base_cents($b, $bPlan);
+            $fx = statement_fx($b['currency'], $cur);
+            $base = fx_cents($src, $fx);
+            $text = ($late ? 'Late: ' : '') . $b['guest_name'] . ' · ' . nice_date($b['check_in']) . ' → ' . nice_date($b['check_out'])
+                . ($b['status'] === 'no_show' ? ' · no-show' : '') . ($fx ? ' · ' . $b['currency'] . ' ' . from_cents($src) . ' at ' . (float)$fx : '');
+            $line('booking', $b, $text, $base, $src, $fx, $b['commission_rate_snapshot'], percent_of($base, $b['commission_rate_snapshot']));
         }
-        // Credits for bookings billed on an issued/paid statement and cancelled since.
-        $credits = rows("SELECT l.*, b.guest_name FROM statement_lines l JOIN statements s ON s.id = l.statement_id AND s.property_id = l.property_id
-            JOIN bookings b ON b.id = l.booking_id AND b.property_id = l.property_id
-            WHERE l.property_id = ? AND l.kind = 'booking' AND s.status IN ('issued', 'paid') AND s.id <> ? AND b.status = 'cancelled'
-            AND NOT EXISTS (SELECT 1 FROM statement_lines c JOIN statements s2 ON s2.id = c.statement_id AND s2.property_id = c.property_id
-                WHERE c.property_id = l.property_id AND c.booking_id = l.booking_id AND c.kind = 'cancellation' AND s2.status <> 'void' AND s2.id <> ?)", [$p['id'], $st['id'], $st['id']]);
-        foreach ($credits as $c) {
-            insert('statement_lines', ['property_id' => $p['id'], 'statement_id' => $st['id'], 'kind' => 'cancellation', 'booking_id' => $c['booking_id'], 'reference' => $c['reference'],
-                'description' => 'Cancelled after billing: ' . $c['guest_name'], 'base' => from_cents(-to_cents($c['base'])), 'rate' => $c['rate'], 'amount' => from_cents(-to_cents($c['amount'])), 'created_at' => now()]);
+
+        // 2. Bookings billed on an issued/paid statement that changed since: bill or credit the difference.
+        $plans = [];
+        foreach (rows('SELECT b.*, ' . BOOKING_REFUNDED_SQL . " AS refunded_sum, x.billed_src, x.billed_base, x.billed_amount, x.currencies, x.billed_currency, x.billed_fx, x.billed_rate, x.billed_on
+            FROM bookings b JOIN (SELECT l.booking_id, SUM(l.src_base) AS billed_src, SUM(l.base) AS billed_base, SUM(l.amount) AS billed_amount, COUNT(DISTINCT s.currency) AS currencies,
+                    MAX(s.currency) AS billed_currency, MAX(CASE WHEN l.kind = 'booking' THEN l.fx_rate END) AS billed_fx, MAX(CASE WHEN l.kind = 'booking' THEN l.rate END) AS billed_rate,
+                    MAX(CASE WHEN l.kind = 'booking' THEN s.id END) AS billed_on
+                FROM statement_lines l JOIN statements s ON s.id = l.statement_id AND s.property_id = l.property_id
+                WHERE l.property_id = ? AND l.booking_id IS NOT NULL AND s.status <> 'void' AND s.id <> ?
+                GROUP BY l.booking_id HAVING SUM(l.kind = 'booking' AND s.status IN ('issued', 'paid')) > 0) x ON x.booking_id = b.id
+            WHERE b.property_id = ? ORDER BY b.id", [$pid, $sid, $pid]) as $b) {
+            $on = (int)$b['billed_on'];
+            $plans[$on] ??= json_decode((string)val('SELECT plan_snapshot FROM statements WHERE id = ? AND property_id = ?', [$on, $pid]), true) ?: [];
+            if ($b['status'] === 'cancelled') $want = 0;
+            elseif (in_array($b['status'], BILLABLE_STATUSES, true)) $want = commission_base_cents($b, $plans[$on]);
+            else continue;
+            $diff = $want - to_cents($b['billed_src']);
+            if ($diff === 0) continue;
+            if ((int)$b['currencies'] === 1 && $b['billed_currency'] === $cur) {
+                $fx = $b['billed_fx'];                                   // same rate as when it was billed, so it nets to the cent
+                $base = fx_cents($want, $fx) - to_cents($b['billed_base']);
+                $amount = percent_of(fx_cents($want, $fx), $b['billed_rate']) - to_cents($b['billed_amount']);
+            } else {
+                $fx = statement_fx($b['currency'], $cur);
+                $base = fx_cents($diff, $fx);
+                $amount = percent_of($base, $b['billed_rate']);
+            }
+            $gone = $b['status'] === 'cancelled';
+            $line($gone ? 'cancellation' : 'correction', $b, ($gone ? 'Cancelled after billing: ' : 'Changed after billing: ') . $b['guest_name'], $base, $diff, $fx, $b['billed_rate'], $amount);
         }
-        $st = recalc_statement($st);
+        $st = recalc_statement(row('SELECT * FROM statements WHERE id = ?', [$sid]));
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -94,7 +187,7 @@ function generate_statement(array $p, string $month): ?array
 function recalc_statement(array $st): array
 {
     $plan = json_decode((string)$st['plan_snapshot'], true) ?: [];
-    $fee = in_array($plan['billing_type'] ?? '', ['monthly', 'hybrid'], true) ? to_cents($plan['monthly_fee_lkr'] ?? '0') : 0;
+    $fee = in_array($plan['billing_type'] ?? '', ['monthly', 'hybrid'], true) ? fx_cents(to_cents($plan['monthly_fee_lkr'] ?? '0'), $st['fee_fx_rate']) : 0;
     $t = row("SELECT COALESCE(SUM(CASE WHEN kind = 'booking' THEN base END), 0) AS base, COALESCE(SUM(CASE WHEN kind = 'booking' THEN amount END), 0) AS commission,
         COALESCE(SUM(CASE WHEN kind <> 'booking' THEN amount END), 0) AS adj FROM statement_lines WHERE property_id = ? AND statement_id = ?", [$st['property_id'], $st['id']]);
     $total = $fee + to_cents($t['commission']) + to_cents($t['adj']);
@@ -168,7 +261,7 @@ function mark_statement_paid(array $st, string $reference): array
 function void_statement(array $st, string $reason): array
 {
     if (!in_array($st['status'], ['draft', 'issued'], true)) return $st;
-    update_where('statements', ['status' => 'void', 'notes' => trim(($st['notes'] ?? '') . "\nVoid: " . $reason), 'updated_at' => now()], 'id = ? AND property_id = ?', [$st['id'], $st['property_id']]);
+    update_where('statements', ['status' => 'void', 'void_seq' => $st['id'], 'notes' => trim(($st['notes'] ?? '') . "\nVoid: " . $reason), 'updated_at' => now()], 'id = ? AND property_id = ?', [$st['id'], $st['property_id']]);
     log_activity('statement.void', ['property_id' => (int)$st['property_id'], 'entity_type' => 'statement', 'entity_id' => (int)$st['id'], 'meta' => ['number' => $st['number'], 'reason' => $reason]]);
     return row('SELECT * FROM statements WHERE id = ?', [$st['id']]);
 }
@@ -197,7 +290,7 @@ function booking_page_suspended(array $p): bool
 
 function statement_lines(array $st): array
 {
-    return rows('SELECT * FROM statement_lines WHERE property_id = ? AND statement_id = ? ORDER BY FIELD(kind, \'booking\', \'cancellation\', \'manual\'), id', [$st['property_id'], $st['id']]);
+    return rows('SELECT * FROM statement_lines WHERE property_id = ? AND statement_id = ? ORDER BY FIELD(kind, \'booking\', \'cancellation\', \'correction\', \'manual\'), id', [$st['property_id'], $st['id']]);
 }
 
 function statement_pdf(array $st, array $p): string
@@ -205,7 +298,7 @@ function statement_pdf(array $st, array $p): string
     $cur = $st['currency'];
     $lines = statement_lines($st);
     $book = array_map(fn($l) => [$l['reference'], $l['description'], money($l['base'], $cur), pct($l['rate']), money($l['amount'], $cur)], array_filter($lines, fn($l) => $l['kind'] === 'booking'));
-    $adj = array_map(fn($l) => [$l['kind'] === 'cancellation' ? 'Credit' : 'Adjustment', ($l['reference'] ? $l['reference'] . ' · ' : '') . $l['description'], money($l['amount'], $cur)], array_filter($lines, fn($l) => $l['kind'] !== 'booking'));
+    $adj = array_map(fn($l) => [STATEMENT_LINE_KINDS[$l['kind']], ($l['reference'] ? $l['reference'] . ' · ' : '') . $l['description'], money($l['amount'], $cur)], array_filter($lines, fn($l) => $l['kind'] !== 'booking'));
     $summary = [['Monthly fee', money($st['monthly_fee'], $cur)], ['Commission (' . count($book) . ' bookings, base ' . money($st['commission_base'], $cur) . ')', money($st['commission_amount'], $cur)],
         ['Adjustments', money($st['adjustments'], $cur)], ['TOTAL DUE', money($st['total_due'], $cur)]];
     $plan = json_decode((string)$st['plan_snapshot'], true) ?: [];
@@ -223,14 +316,36 @@ function generate_all_statements(?string $month = null): int
 {
     $month ??= date('Y-m', strtotime(date('Y-m-01') . ' -1 month'));
     $n = 0;
-    foreach (rows('SELECT * FROM properties WHERE plan_id IS NOT NULL ORDER BY id') as $p) if (generate_statement($p, $month)) $n++;
+    foreach (rows('SELECT * FROM properties WHERE plan_id IS NOT NULL ORDER BY id') as $p) {
+        // One property's problem must not stop the others.
+        try { if (generate_statement($p, $month)) $n++; }
+        catch (Throwable $e) {
+            error_log('[tdd-booking] statement ' . $p['id'] . ' ' . $month . ': ' . $e->getMessage());
+            log_activity('statement.failed', ['property_id' => (int)$p['id'], 'user_id' => null, 'meta' => ['period' => $month, 'error' => mb_substr($e->getMessage(), 0, 200)]]);
+        }
+    }
     return $n;
 }
 
 function run_daily_jobs(): string
 {
     $s = stats_rebuild_all();
-    $n = generate_all_statements();
     $fx = refresh_exchange_rates();
+    $n = generate_all_statements();
+    q('UPDATE bookings SET hold_ip = NULL WHERE hold_ip IS NOT NULL AND created_at < ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]);
     return "stats rebuilt for $s properties; statements drafted/refreshed: $n; exchange rates updated: $fx";
+}
+
+// Cron (every 5 minutes), safe to repeat. One failing step never stops the others.
+function run_frequent_jobs(): string
+{
+    $step = function (callable $f, $else) {
+        try { return $f(); } catch (Throwable $e) { error_log('[tdd-booking] frequent job: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine()); return $else; }
+    };
+    $pay = $step(fn() => recover_unapplied_payments(), 0);
+    $r = $step(fn() => expire_holds(), ['rows' => 0, 'bookings' => 0]);
+    $a = $step(fn() => expire_approvals(), ['expired' => 0, 'reminded' => 0]);
+    $sent = $step(fn() => retry_email_queue(), 0);
+    $step(fn() => refresh_exchange_rates_if_stale(), 0);
+    return "Expired holds: {$r['rows']} nights, {$r['bookings']} bookings; requests expired: {$a['expired']}, reminded: {$a['reminded']}; payments recovered: $pay; emails sent: $sent";
 }

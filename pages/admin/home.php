@@ -13,6 +13,7 @@ $recent = rows('SELECT a.*, u.name AS user_name, p.name AS property_name FROM ac
 
 layout_start('Admin', ['zone' => 'admin']);
 ?>
+<?php if (env('MAIL_DRIVER', 'log') === 'log'): ?><div class="flash warn" role="status"><strong>Emails are not being sent.</strong> The mail setting on this server only writes them to a file, even though they show as "Sent".</div><?php endif; ?>
 <section class="hero-card">
   <span class="pill live-dot">Super admin</span>
   <h1>Booking Overview</h1>

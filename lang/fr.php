@@ -289,4 +289,7 @@ return array (
   '{paid} of {total}' => '{paid} sur {total}',
   '{rest} at the property' => '{rest} sur place',
   '{room} at {name}. Book direct for the best rate.' => '{room} à {name}. Réservez en direct au meilleur tarif.',
+  'Your booking request has expired' => 'Votre demande de réservation a expiré',
+  'The property did not confirm your request in time, so the dates were released. You are welcome to book again or contact the property.' => 'L\'établissement n\'a pas confirmé votre demande à temps, les dates ont donc été libérées. Vous pouvez réserver à nouveau ou contacter l\'établissement.',
+  'You already have several unfinished bookings. Please finish one of them, wait a few minutes, or contact us.' => 'Vous avez déjà plusieurs réservations inachevées. Veuillez en terminer une, patienter quelques minutes ou nous contacter.',
 );

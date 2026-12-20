@@ -289,4 +289,7 @@ return array (
   '{paid} of {total}' => '{paid} из {total}',
   '{rest} at the property' => '{rest} при заезде',
   '{room} at {name}. Book direct for the best rate.' => '{room} в {name}. Бронируйте напрямую по лучшей цене.',
+  'Your booking request has expired' => 'Срок вашего запроса на бронирование истёк',
+  'The property did not confirm your request in time, so the dates were released. You are welcome to book again or contact the property.' => 'Объект не подтвердил ваш запрос вовремя, поэтому даты освобождены. Вы можете забронировать снова или связаться с объектом.',
+  'You already have several unfinished bookings. Please finish one of them, wait a few minutes, or contact us.' => 'У вас уже есть несколько незавершённых бронирований. Завершите одно из них, подождите несколько минут или свяжитесь с нами.',
 );

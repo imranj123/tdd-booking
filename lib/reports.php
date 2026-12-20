@@ -250,8 +250,8 @@ function report_data(array $p, string $from, string $to, string $mode = 'stay'):
     $cancellations = (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND status = 'cancelled' AND cancelled_at >= ? AND cancelled_at < ?", [$pid, $from . ' 00:00:00', $toEx . ' 00:00:00']);
     // Occupancy is always about nights in the period; in stay mode room nights sold come from the same rows.
     $occSold = array_sum(array_column($daily, 'sold'));
-    $payments = rows("SELECT provider, COALESCE(method, '') AS method, currency, COUNT(*) AS n, SUM(amount) AS amount FROM payments
-        WHERE property_id = ? AND status = 'success' AND created_at >= ? AND created_at < ? GROUP BY provider, method, currency ORDER BY provider, method", [$pid, $from . ' 00:00:00', $toEx . ' 00:00:00']);
+    $payments = rows("SELECT provider, COALESCE(method, '') AS method, currency, status, COUNT(*) AS n, SUM(CASE WHEN status = 'refunded' THEN -amount ELSE amount END) AS amount FROM payments
+        WHERE property_id = ? AND status IN ('success', 'refunded') AND created_at >= ? AND created_at < ? GROUP BY provider, method, currency, status ORDER BY provider, method, status", [$pid, $from . ' 00:00:00', $toEx . ' 00:00:00']);
 
     return [
         'from' => $from, 'to' => $to, 'mode' => $mode, 'currency' => $p['currency'], 'types' => $types,
@@ -304,7 +304,7 @@ function report_section(array $r, string $section): array
         case 'payment_status':
             return [['Payment status', 'Bookings', "Value ($cur)", "Still due ($cur)"], array_map(fn($k, $v) => [$k, $v['count'], $m($v['value']), $m($v['due'] ?? 0)], array_keys($r['by']['payment_status']), $r['by']['payment_status'])];
         case 'payments':
-            return [['Received', 'How', 'Payments', 'Amount', 'Currency'], array_map(fn($x) => [$x['provider'] === 'manual' ? 'At property / by hand' : 'Online',
+            return [['Received', 'How', 'Payments', 'Amount', 'Currency'], array_map(fn($x) => [($x['status'] === 'refunded' ? 'Refunds: ' : '') . ($x['provider'] === 'manual' ? 'At property / by hand' : 'Online'),
                 $x['provider'] === 'manual' ? (MANUAL_PAYMENT_METHODS[$x['method']] ?? 'Other') : (PAYMENT_GATEWAYS[$x['provider']]['name'] ?? $x['provider']) . ($x['method'] ? ' · ' . $x['method'] : ''), (int)$x['n'], $x['amount'], $x['currency']], $r['payments'])];
         case 'tax':
             return [['Month', 'Bookings', "Subtotal ($cur)", "Service charge ($cur)", "VAT ($cur)", "Total ($cur)"], array_map(fn($k, $v) => [date('M Y', strtotime($k . '-01')), $v['bookings'], $m($v['subtotal']), $m($v['service_charge']), $m($v['vat']), $m($v['total'])], array_keys($r['months']), $r['months'])];

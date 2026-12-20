@@ -21,9 +21,16 @@ if (is_post()) {
             if ($st['status'] === 'draft') { remove_statement_adjustment($st, (int)post('line')); flash('Adjustment removed.'); }
             break;
         case 'refresh':
-            generate_statement($p, $st['period_month']);
-            flash('Recalculated.');
+            try { generate_statement($p, $st['period_month']); flash('Recalculated.'); }
+            catch (RuntimeException $e) { flash($e instanceof PDOException ? 'This statement could not be recalculated.' : $e->getMessage(), 'err'); }
             break;
+        case 'replace': // a voided statement → a new draft for the same month
+            if ($st['status'] !== 'void') break;
+            try { $new = generate_statement($p, $st['period_month'], true); }
+            catch (RuntimeException $e) { flash($e instanceof PDOException ? 'The new statement could not be created.' : $e->getMessage(), 'err'); break; }
+            if (!$new) { flash('Give this property a plan first.', 'err'); break; }
+            flash('This is the live statement for that month. Check it, add any manual adjustments again, then issue it.');
+            redirect('/admin/billing/' . (int)$new['id']);
         case 'issue':
             issue_statement($st);
             flash('Statement issued and emailed to the owner.');
@@ -36,7 +43,7 @@ if (is_post()) {
         case 'void':
             if (post('reason') === '') { flash('Enter a reason.', 'err'); break; }
             void_statement($st, post('reason'));
-            flash('Statement voided. Its bookings can be billed again on a new statement.');
+            flash('Statement voided. To bill this month again, create a new statement below.');
             break;
     }
     redirect($self);
@@ -66,6 +73,10 @@ $form = fn(string $do, string $inner, string $label, string $cls = '', string $c
 <?php elseif ($st['status'] === 'issued'): ?>
   <?= $form('paid', '<input name="reference" placeholder="Bank transfer reference" aria-label="Reference" maxlength="100">', 'Mark as paid', 'pri') ?>
 <?php endif; ?>
+<?php if ($st['status'] === 'void'): $live = statement_for_month((int)$p['id'], $st['period_month']); ?>
+  <?php if ($live['status'] === 'void'): ?><p class="small muted">Nothing is billed for this month until you create a new statement.</p><?= $form('replace', '', 'Create a new statement', 'pri') ?>
+  <?php else: ?><p class="small">Replaced by <a href="/admin/billing/<?= (int)$live['id'] ?>"><?= h($live['number'] ?: 'draft #' . $live['id']) ?></a>.</p><?php endif; ?>
+<?php endif; ?>
 <?php if (in_array($st['status'], ['draft', 'issued'], true)): ?>
   <details class="policy"><summary>Void this statement</summary><?= $form('void', '<input name="reason" placeholder="Reason" aria-label="Reason" maxlength="200">', 'Void', 'danger', 'Void this statement?') ?></details>
 <?php endif; ?>
@@ -74,7 +85,7 @@ $form = fn(string $do, string $inner, string $label, string $cls = '', string $c
 </section>
 <div class="table-wrap card"><table class="table">
   <thead><tr><th>Type</th><th>Booking</th><th>Description</th><th class="num">Base</th><th class="num">Rate</th><th class="num">Amount</th><th></th></tr></thead>
-  <tbody><?php foreach ($lines as $l): ?><tr><td><?= h(['booking' => 'Commission', 'cancellation' => 'Credit', 'manual' => 'Adjustment'][$l['kind']]) ?></td><td><?= h($l['reference']) ?></td><td><?= h($l['description']) ?></td>
+  <tbody><?php foreach ($lines as $l): ?><tr><td><?= h(STATEMENT_LINE_KINDS[$l['kind']]) ?></td><td><?= h($l['reference']) ?></td><td><?= h($l['description']) ?></td>
     <td class="num"><?= $l['kind'] === 'manual' ? '' : h(money($l['base'], $cur)) ?></td><td class="num"><?= h(pct($l['rate'])) ?></td><td class="num"><?= h(money($l['amount'], $cur)) ?></td>
     <td><?= $l['kind'] === 'manual' && $st['status'] === 'draft' ? $form('remove_line', '<input type="hidden" name="line" value="' . (int)$l['id'] . '">', 'Remove', 'ghost') : '' ?></td></tr><?php endforeach; ?>
   <?php if (!$lines): ?><tr><td colspan="7" class="muted">No commission lines.</td></tr><?php endif; ?></tbody>

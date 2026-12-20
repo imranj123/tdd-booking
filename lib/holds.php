@@ -7,6 +7,10 @@ declare(strict_types=1);
 // the property row lock also serialises holds per property so the whole-property (Entire Villa) rule holds.
 
 const HOLD_MINUTES = 15;
+// Open (unpaid) holds one guest may have at a time, so nobody can block a property's calendar for free.
+const MAX_HOLDS_PER_EMAIL = 5;    // per property
+const MAX_HOLDS_PER_IP = 8;       // per property; several guests can share an address
+const MAX_HOLDS_PER_IP_HOUR = 40; // started in an hour, all properties
 const REF_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 class HoldConflict extends RuntimeException {}
@@ -47,7 +51,7 @@ function is_valid_reference(string $ref): bool
  * $selection = [room_type_id => qty]; $guest = name, email, phone, country, special_requests.
  * Returns the booking row. Throws HoldConflict (with a guest-facing message) when it can't be held.
  */
-// $opts: addons (selection), beds ([room_type_id => extra beds]), promo_code, enforce_lead (default true).
+// $opts: visitor (client IP of a guest on the website: switches the hold limits on), addons (selection), beds ([room_type_id => extra beds]), promo_code, enforce_lead (default true).
 function create_hold(array $property, array $search, array $selection, array $guest, string $source = 'website', array $opts = []): array
 {
     $pid = (int)$property['id'];
@@ -59,6 +63,10 @@ function create_hold(array $property, array $search, array $selection, array $gu
     try {
         // Serialise holds for this property (whole-property rule spans several units).
         $property = row('SELECT * FROM properties WHERE id = ? FOR UPDATE', [$pid]);
+        $visitor = array_key_exists('visitor', $opts) ? visitor_hash((string)$opts['visitor']) : null;
+        if (array_key_exists('visitor', $opts) && too_many_holds($pid, (string)($guest['email'] ?? ''), $visitor)) {
+            throw new HoldConflict('You already have several unfinished bookings. Please finish one of them, wait a few minutes, or contact us.');
+        }
 
         // 1. Recalculate availability and price inside the transaction.
         $types = [];
@@ -105,7 +113,7 @@ function create_hold(array $property, array $search, array $selection, array $gu
             'taxes' => from_cents(to_cents($price['service_charge']) + to_cents($price['vat'])),
             'total' => $price['total'], 'currency' => $price['currency'], 'deposit_due' => $price['deposit_due'], 'balance_due' => $price['balance_due'],
             'commission_rate_snapshot' => $commission === false ? null : $commission,
-            'price_breakdown' => e_json($price), 'hold_expires_at' => $expires, 'terms_accepted_at' => now(),
+            'price_breakdown' => e_json($price), 'hold_expires_at' => $expires, 'terms_accepted_at' => now(), 'hold_ip' => $visitor,
             'created_at' => now(), 'updated_at' => now(),
         ]);
 
@@ -148,6 +156,21 @@ function create_hold(array $property, array $search, array $selection, array $gu
     log_activity('booking.held', ['property_id' => $pid, 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => $bookingId,
         'meta' => ['reference' => $b['reference'], 'total' => $b['total'], 'check_in' => $b['check_in'], 'check_out' => $b['check_out'], 'source' => $source]]);
     return $b;
+}
+
+// A keyed hash, so the address itself is never stored.
+function visitor_hash(string $ip): ?string
+{
+    return $ip === '' ? null : substr(hash_hmac('sha256', 'hold:' . $ip, (string)env('APP_KEY')), 0, 32);
+}
+
+function too_many_holds(int $pid, string $email, ?string $visitor): bool
+{
+    $open = "SELECT COUNT(*) FROM bookings WHERE property_id = ? AND source = 'website' AND status = 'pending' AND payment_status = 'unpaid' AND (awaiting_approval = 1 OR hold_expires_at > ?)";
+    if ($email !== '' && (int)val("$open AND guest_email = ?", [$pid, now(), mb_strtolower($email)]) >= MAX_HOLDS_PER_EMAIL) return true;
+    if ($visitor === null) return false;
+    return (int)val("$open AND hold_ip = ?", [$pid, now(), $visitor]) >= MAX_HOLDS_PER_IP
+        || (int)val('SELECT COUNT(*) FROM bookings WHERE hold_ip = ? AND created_at > ?', [$visitor, date('Y-m-d H:i:s', time() - 3600)]) >= MAX_HOLDS_PER_IP_HOUR;
 }
 
 /**

@@ -14,11 +14,24 @@ $total = (int)val("SELECT COUNT(*) FROM bookings b WHERE $w", $args);
 $pages = max(1, (int)ceil($total / $perPage));
 $page = min($pages, max(1, (int)query('page', '1')));
 $list = rows("SELECT b.*, p.name AS property_name FROM bookings b JOIN properties p ON p.id = b.property_id WHERE $w ORDER BY b.id DESC LIMIT $perPage OFFSET " . (($page - 1) * $perPage), $args);
-$monthly = rows("SELECT p.id, p.name, b.currency, DATE_FORMAT(b.confirmed_at, '%Y-%m') AS ym, COUNT(*) AS n, SUM(b.total) AS value,
-        SUM(ROUND(b.total * COALESCE(b.commission_rate_snapshot, 0) / 100, 2)) AS commission
+// Commission here uses the same rules as the statements (plan sources, tax base, refunds, no-shows).
+$plans = [];
+foreach (rows('SELECT p.id AS pid, pl.* FROM properties p JOIN plans pl ON pl.id = p.plan_id') as $pl) $plans[(int)$pl['pid']] = $pl;
+$monthly = [];
+foreach (rows("SELECT b.id, b.property_id, b.source, b.status, b.currency, b.total, b.amount_paid, b.service_charge, b.vat, b.override_reason, b.commission_rate_snapshot, b.confirmed_at,
+        CASE WHEN b.override_reason IS NULL THEN NULL ELSE b.price_breakdown END AS price_breakdown, p.name, " . BOOKING_REFUNDED_SQL . " AS refunded_sum
     FROM bookings b JOIN properties p ON p.id = b.property_id
-    WHERE b.status IN ('confirmed', 'checked_in', 'checked_out') AND b.confirmed_at >= ?" . ($pid ? ' AND b.property_id = ?' : '') . "
-    GROUP BY p.id, p.name, b.currency, ym ORDER BY ym DESC, p.name", array_merge([date('Y-m-01', strtotime('-11 months'))], $pid ? [$pid] : []));
+    WHERE b.status IN ('confirmed', 'checked_in', 'checked_out', 'no_show') AND b.confirmed_at >= ?" . ($pid ? ' AND b.property_id = ?' : '') . "
+    ORDER BY b.confirmed_at DESC", array_merge([date('Y-m-01', strtotime(date('Y-m-01') . ' -11 months'))], $pid ? [$pid] : [])) as $b) {
+    $ym = substr($b['confirmed_at'], 0, 7);
+    $m = &$monthly["$ym|{$b['name']}|{$b['property_id']}|{$b['currency']}"];
+    $m ??= ['id' => $b['property_id'], 'name' => $b['name'], 'currency' => $b['currency'], 'ym' => $ym, 'n' => 0, 'value' => 0, 'commission' => 0];
+    $m['n']++;
+    $m['value'] += to_cents($b['total']);
+    $pl = $plans[(int)$b['property_id']] ?? [];
+    if ($b['commission_rate_snapshot'] !== null && plan_takes_commission($pl, $b['source'])) $m['commission'] += percent_of(commission_base_cents($b, $pl), $b['commission_rate_snapshot']);
+    unset($m);
+}
 $properties = rows('SELECT id, name FROM properties ORDER BY name');
 $link = fn(int $n) => '/admin/bookings?' . http_build_query(array_filter(['property_id' => $pid ?: null, 'q' => $q ?: null, 'page' => $n > 1 ? $n : null]));
 
@@ -36,8 +49,8 @@ page_head('All bookings', number_format($total) . ' bookings', '<a class="btn" h
   <h2>Confirmed value per property per month</h2>
   <?php if (!$monthly): ?><p class="muted">No confirmed bookings in the last 12 months.</p><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Month</th><th>Property</th><th class="num">Bookings</th><th class="num">Value</th><th class="num">Commission (snapshot)</th></tr></thead>
-    <tbody><?php foreach ($monthly as $m): ?><tr><td><?= h(date('M Y', strtotime($m['ym'] . '-01'))) ?></td><td><a href="/admin/properties/<?= (int)$m['id'] ?>"><?= h($m['name']) ?></a></td><td class="num"><?= (int)$m['n'] ?></td><td class="num"><?= h(money($m['value'], $m['currency'])) ?></td><td class="num"><?= h(money($m['commission'], $m['currency'])) ?></td></tr><?php endforeach; ?></tbody>
+    <thead><tr><th>Month</th><th>Property</th><th class="num">Bookings</th><th class="num">Value</th><th class="num">Commission (estimate)</th></tr></thead>
+    <tbody><?php foreach ($monthly as $m): ?><tr><td><?= h(date('M Y', strtotime($m['ym'] . '-01'))) ?></td><td><a href="/admin/properties/<?= (int)$m['id'] ?>"><?= h($m['name']) ?></a></td><td class="num"><?= (int)$m['n'] ?></td><td class="num"><?= h(money(from_cents($m['value']), $m['currency'])) ?></td><td class="num"><?= h(money(from_cents($m['commission']), $m['currency'])) ?></td></tr><?php endforeach; ?></tbody>
   </table></div>
   <?php endif; ?>
 </section>
