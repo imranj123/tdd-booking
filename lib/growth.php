@@ -436,3 +436,57 @@ function google_booking_link(array $p): string
 {
     return guest_url($p, '/') . '?check_in=CHECKINDATE&check_out=CHECKOUTDATE&adults=NUMADULTS&utm_source=google&utm_medium=free_booking_link';
 }
+
+/* ======================= Owner phone app (feature owner_app) ======================= */
+
+// An installable web app for the dashboard. The service worker never stores bookings or guest data: pages always come from the
+// network, and only the offline page, the stylesheet, fonts and icons are kept on the phone.
+const OWNER_APP_VERSION = 1;
+
+function owner_app_manifest(): string
+{
+    return json_encode([
+        'name' => BRAND, 'short_name' => BRAND, 'id' => '/dashboard/today', 'start_url' => '/dashboard/today', 'scope' => '/',
+        'display' => 'standalone', 'background_color' => '#F8F1E3', 'theme_color' => TDD_COLOR,
+        'description' => 'Today\'s arrivals, departures and bookings for your property.',
+        'icons' => [['src' => '/assets/icons/app-192.png', 'sizes' => '192x192', 'type' => 'image/png'], ['src' => '/assets/icons/app-512.png', 'sizes' => '512x512', 'type' => 'image/png'],
+            ['src' => '/assets/icons/app-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable']],
+    ], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+}
+
+function owner_app_worker(): string
+{
+    $cache = 'isthoppu-app-' . OWNER_APP_VERSION;
+    $keep = ['/assets/offline.html', '/assets/app.css?v=14', '/assets/fonts/poppins-400.woff2', '/assets/fonts/poppins-500.woff2', '/assets/icons/app-192.png'];
+    return "'use strict';\nconst CACHE = " . json_encode($cache) . ";\nconst KEEP = " . json_encode($keep, JSON_UNESCAPED_SLASHES) . ";\n" . <<<'JS'
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(KEEP)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+// Pages: always the network (bookings are never stored on the phone); the offline page only when there is no connection.
+self.addEventListener('fetch', (e) => {
+  const r = e.request;
+  if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  if (r.mode === 'navigate') { e.respondWith(fetch(r).catch(() => caches.match('/assets/offline.html'))); return; }
+  const path = new URL(r.url).pathname + new URL(r.url).search;
+  if (KEEP.includes(path)) e.respondWith(caches.match(path).then((hit) => hit || fetch(r)));
+});
+JS;
+}
+
+/** Everything for the Today screen, for one property and one day. Front desk sees no money. */
+function owner_today(array $p, string $today): array
+{
+    $pid = (int)$p['id'];
+    $live = "status IN ('confirmed', 'checked_in', 'checked_out') AND is_test = 0";
+    return [
+        'arrivals' => rows("SELECT * FROM bookings WHERE property_id = ? AND check_in = ? AND status IN ('confirmed', 'checked_in') AND is_test = 0 ORDER BY status DESC, guest_name", [$pid, $today]),
+        'departures' => rows("SELECT * FROM bookings WHERE property_id = ? AND check_out = ? AND status IN ('checked_in', 'confirmed', 'checked_out') AND is_test = 0 ORDER BY status, guest_name", [$pid, $today]),
+        'in_house' => (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND status = 'checked_in' AND check_out > ?", [$pid, $today]),
+        'waiting' => (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND status = 'pending' AND awaiting_approval = 1", [$pid]),
+        'new_today' => (int)val("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND $live AND created_at >= ?", [$pid, $today . ' 00:00:00']),
+        'slips' => feature_on('payment_slips', $pid) ? (int)val("SELECT COUNT(*) FROM payment_slips WHERE property_id = ? AND status = 'new'", [$pid]) : 0,
+        'extras' => rows("SELECT ba.name, ba.quantity, b.reference, b.id AS bid, b.guest_name FROM booking_addons ba JOIN bookings b ON b.id = ba.booking_id AND b.property_id = ba.property_id
+            WHERE ba.property_id = ? AND COALESCE(ba.service_date, b.check_in) = ? AND b.status IN ('confirmed', 'checked_in') ORDER BY ba.name", [$pid, $today]),
+    ];
+}

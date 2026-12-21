@@ -31,6 +31,7 @@ const FEATURES = [
     'payment_slips' => ['name' => 'Bank transfer slips', 'about' => 'Guests who chose bank transfer upload a photo or PDF of their slip on their booking page. Staff check their own bank and accept it (records the payment) or decline it. Files are private.'],
     'gift_vouchers' => ['name' => 'Gift vouchers', 'about' => 'Properties sell vouchers (they take the money themselves), email them with a code, and use them on bookings as a payment. Balance and expiry are tracked.'],
     'google_links' => ['name' => 'Google booking links (preparation)', 'about' => 'Owners opt in and see what is missing; ready properties go in the hotel list feed at /google/hotels.xml. Free booking links appear on Google only after Isthoppu is approved as a connectivity partner.'],
+    'owner_app' => ['name' => 'Owner phone app', 'about' => 'The dashboard can be added to the phone home screen (app icon, full screen) and opens on a Today page: arrivals, departures, requests and extras. Nothing about guests is stored on the phone.'],
     'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];

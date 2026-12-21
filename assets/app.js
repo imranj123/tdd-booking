@@ -226,4 +226,8 @@
       next();
     });
   });
+  // Owner phone app: the worker only keeps the offline page and static files (see owner_app_worker in lib/growth.php).
+  if (document.body.dataset.sw && 'serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register(document.body.dataset.sw, { scope: '/' }).catch(function () {}); });
+  }
 })();

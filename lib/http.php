@@ -94,6 +94,7 @@ function routes(): array
         ['GET|POST', '/admin/demo', 'admin', 'admin/demo'],
 
         ['GET', '/dashboard', 'dashboard', 'dashboard/home'],
+        ['GET', '/dashboard/today', 'dashboard', 'dashboard/today', ['perm' => 'bookings.manage', 'feature' => 'owner_app']],
         ['GET', '/dashboard/choose', 'user', 'dashboard/choose'],
         ['POST', '/dashboard/switch', 'user', 'dashboard/switch'],
         ['GET', '/dashboard/bookings', 'dashboard', 'dashboard/bookings'],
@@ -221,6 +222,8 @@ function handle_request(): void
     }
 
     if ($path === '/robots.txt') throw new Halt(200, robots_txt(null), ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
+    if ($path === '/app.webmanifest') throw new Halt(200, owner_app_manifest(), ['Content-Type' => 'application/manifest+json', 'Cache-Control' => 'public, max-age=3600']);
+    if ($path === '/sw.js') throw new Halt(200, owner_app_worker(), ['Content-Type' => 'text/javascript; charset=utf-8', 'Cache-Control' => 'no-cache']);
     if ($path === '/google/hotels.xml') throw new Halt(200, google_hotel_list_xml(), ['Content-Type' => 'application/xml; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
     if ($path === '/') {
         $u = current_user();

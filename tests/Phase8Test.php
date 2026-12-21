@@ -19,6 +19,13 @@ function p8_booking(array $p, int $rt, int $u, string $in, string $out, string $
     return $id;
 }
 
+/** The flash message on a page, to explain a failed step. */
+function p8_flash(string $body): string
+{
+    preg_match_all('#class="(?:flash|field-error|error)[^"]*"[^>]*>(.*?)</#s', $body, $m);
+    return trim(strip_tags(implode(' | ', $m[1] ?? [])));
+}
+
 function p8_days(int $n): string { return date('Y-m-d', strtotime("+$n days")); }
 
 /* ---------- review requests ---------- */
@@ -242,8 +249,9 @@ function test_addon_form_saves_category_and_supplier_only_when_on(): void
     act_as(owner_of($p), $p);
     assert_true(!str_contains(http('GET', '/dashboard/addons/new')['body'], 'supplier_name'), 'hidden while off');
     save_feature('experiences', 'selected', [(int)$p['id']]);
-    http('POST', '/dashboard/addons/new', ['name' => 'Safari', 'price' => '15000', 'pricing_type' => 'per_booking', 'max_quantity' => 1, 'lead_hours' => 0, 'min_nights' => 0,
+    $r = http('POST', '/dashboard/addons/new', ['name' => 'Safari', 'price' => '15000', 'pricing_type' => 'per_booking', 'max_quantity' => 1, 'lead_hours' => 0, 'min_nights' => 0,
         'category' => 'experience', 'supplier_name' => 'Yala Jeeps', 'supplier_email' => 'jeeps@example.com', 'is_active' => 1]);
+    assert_eq(302, $r['status'], 'add-on saved: ' . p8_flash($r['body']));
     $a = row("SELECT * FROM addons WHERE property_id = ? AND name = 'Safari'", [$p['id']]);
     assert_eq('experience', $a['category'] ?? null);
     assert_eq('Yala Jeeps', $a['supplier_name'] ?? null);
@@ -305,7 +313,10 @@ function test_staff_accept_records_payment_once_and_other_property_cannot_see():
     $view = http('GET', $url . '/slips/' . $sid);
     assert_status(200, $view);
     assert_eq('image/png', $view['headers']['Content-Type'] ?? '');
-    http('POST', $url, ['do' => 'slip_accept', 'slip' => $sid, 'amount' => '15000']);
+    $r = http('POST', $url, ['do' => 'slip_accept', 'slip' => $sid, 'amount' => '15000']);
+    assert_eq(302, $r['status'], 'accept redirects: ' . p8_flash($r['body']));
+    $after = http('GET', $url)['body'];
+    assert_contains('Payment recorded from the slip', $after, p8_flash($after));
     http('POST', $url, ['do' => 'slip_accept', 'slip' => $sid, 'amount' => '15000']);
     assert_eq('15000.00', (string)val('SELECT amount_paid FROM bookings WHERE id = ?', [$b['id']]), 'recorded once, staff amount');
     assert_eq('accepted', val('SELECT status FROM payment_slips WHERE id = ?', [$sid]));
@@ -408,4 +419,32 @@ function test_google_settings_show_gaps_and_save_opt_in_per_property(): void
     assert_eq(0, (int)val('SELECT google_listing FROM properties WHERE id = ?', [$b['id']]));
     http('POST', '/dashboard/settings/growth', []);
     assert_eq(0, (int)val('SELECT google_listing FROM properties WHERE id = ?', [$a['id']]), 'unticking saves 0');
+}
+
+/* ---------- owner phone app ---------- */
+
+function test_app_manifest_worker_and_today_page(): void
+{
+    [$a, $rt, $u] = p8_fixture('p8-app', 'PAP');
+    [$b, $rtB, $uB] = p8_fixture('p8-apb', 'PAQ');
+    $a = row('SELECT * FROM properties WHERE id = ?', [$a['id']]);
+    $today = property_today($a);
+    $arr = p8_booking($a, $rt, $u, $today, add_days($today, 2));
+    q("UPDATE bookings SET guest_name = 'Arriving Ana' WHERE id = ?", [$arr]);
+    $other = p8_booking($b, $rtB, $uB, $today, add_days($today, 1));
+    q("UPDATE bookings SET guest_name = 'Other Olga' WHERE id = ?", [$other]);
+    act_as(owner_of($a), $a);
+    assert_status(404, http('GET', '/dashboard/today'), 'off');
+    assert_true(!str_contains(http('GET', '/dashboard')['body'], 'app.webmanifest'), 'no manifest while off');
+    save_feature('owner_app', 'selected', [(int)$a['id']]);
+    $page = http('GET', '/dashboard/today')['body'];
+    assert_contains('Arriving Ana', $page);
+    assert_true(!str_contains($page, 'Other Olga'), 'other property');
+    assert_contains('rel="manifest"', $page);
+    $m = json_decode(http('GET', '/app.webmanifest')['body'], true);
+    assert_eq('/dashboard/today', $m['start_url'] ?? null);
+    $sw = http('GET', '/sw.js');
+    assert_status(200, $sw);
+    assert_contains("r.mode === 'navigate'", $sw['body']);
+    assert_true(!str_contains($sw['body'], '/dashboard/bookings'), 'worker never caches booking pages');
 }

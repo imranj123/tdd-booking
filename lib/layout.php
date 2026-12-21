@@ -52,7 +52,7 @@ function dashboard_nav(): array
     if (can('housekeeping.view') && feature_on('housekeeping', tenant_id())) $guestNav[] = ['/dashboard/housekeeping', 'Housekeeping', 'bed'];
     if (can('support.use') && feature_on('support_tickets', tenant_id())) $account[] = ['/dashboard/support', 'Support', 'activity'];
     return [
-        'Workspace' => [['/dashboard', 'Overview', 'home'], ...$setup, ['/dashboard/bookings', 'Bookings', 'list'], ...$guestNav, ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
+        'Workspace' => [...(feature_on('owner_app', tenant_id()) && can('bookings.manage') ? [['/dashboard/today', 'Today', 'calendar']] : []), ['/dashboard', 'Overview', 'home'], ...$setup, ['/dashboard/bookings', 'Bookings', 'list'], ...$guestNav, ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
         'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag'], ['/dashboard/promotions', 'Promotions', 'tag'], ['/dashboard/addons', 'Add-ons', 'card']], $money),
         'Account' => $account,
     ];
@@ -81,9 +81,16 @@ function layout_start(string $title, array $o = []): void
 <link rel="preload" href="/assets/fonts/poppins-500.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/app.css?v=14">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
-<script src="/assets/app.js?v=5" defer></script>
+<script src="/assets/app.js?v=6" defer></script>
+<?php $app = $zone === 'dashboard' && $p && feature_on('owner_app', (int)$p['id']); if ($app): ?>
+<link rel="manifest" href="/app.webmanifest">
+<meta name="theme-color" content="<?= h(TDD_COLOR) ?>">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="<?= h(BRAND) ?>">
+<?php endif; ?>
 </head>
-<body class="zone-<?= h($zone) ?>">
+<body class="zone-<?= h($zone) ?>"<?= $app ? ' data-sw="/sw.js"' : '' ?>>
 <?php if (!is_production() && $zone !== 'public'): ?><div class="env-bar"><?= h(strtoupper(app_env())) ?> — test data only</div><?php endif; ?>
 <?php if ($shell):
     $roleLabel = $zone === 'admin' ? 'Super admin' : (ROLE_LABELS[current_role() ?? ''] ?? '') . (!empty(ctx()['acting_as_admin']) ? ' · admin view' : ''); ?>
