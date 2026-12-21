@@ -272,6 +272,8 @@ function test_setup_guide_from_empty_to_live(): void
     assert_status(404, http('GET', '/new-villa'), 'feature off: no preview');
     p2_on('setup_guide');
     assert_contains('Add your rooms', http('GET', '/dashboard/setup')['body']);
+    assert_eq('/dashboard/setup', http('GET', '/dashboard')['location'], 'opens first');
+    http('GET', '/dashboard/setup?later=1');
     assert_contains('/dashboard/setup', http('GET', '/dashboard')['body']);
     http('POST', '/dashboard/setup', ['do' => 'golive']);
     assert_eq(null, p2_refresh($p)['golive_requested_at'], 'too early');
@@ -282,7 +284,8 @@ function test_setup_guide_from_empty_to_live(): void
     make_gateway($p, 'pay_at_property', [], [], 1, 'live');
     http('POST', '/dashboard/setup', ['do' => 'skip', 'step' => 'rooms']);
     http('POST', '/dashboard/setup', ['do' => 'skip', 'step' => 'channels']);
-    assert_eq(['channels'], array_column(rows('SELECT step FROM onboarding_progress'), 'step'), 'only steps that allow it');
+    http('POST', '/dashboard/setup', ['do' => 'skip', 'step' => 'online']);
+    assert_eq(['channels', 'online'], array_column(rows('SELECT step FROM onboarding_progress'), 'step'), 'only steps that allow it');
     assert_eq(['Make a test booking'], onboarding_missing(onboarding_steps(p2_refresh($p))));
 
     $p = p2_refresh($p);

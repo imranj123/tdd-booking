@@ -198,3 +198,73 @@ function test_setup_guide_asks_for_one_paid_test_booking_per_online_gateway(): v
     assert_true($steps()['pay_payhere']['done']);
     assert_false(skip_onboarding_step(row('SELECT * FROM properties WHERE id = ?', [$p['id']]), 'pay_payhere', true, 1), 'it can\'t be skipped');
 }
+
+function test_setup_guide_opens_first_and_online_payments_can_wait(): void
+{
+    save_feature('setup_guide', 'on', []);
+    $p = make_property(['status' => 'draft']);
+    $o = owner_of($p);
+    act_as($o, $p);
+    assert_eq('/dashboard/setup', http('GET', '/dashboard')['location']);
+    $page = http('GET', '/dashboard/setup')['body'];
+    assert_contains('Add contact details', $page);
+    assert_contains('Go to the dashboard for now', $page);
+    assert_eq('/dashboard', http('GET', '/dashboard/setup?later=1')['location']);
+    assert_status(200, http('GET', '/dashboard'), 'until the next sign-in');
+    act_as($o, $p);
+    assert_eq('/dashboard/setup', http('GET', '/dashboard')['location'], 'signing in again opens it');
+    $front = make_user();
+    add_member($p, $front, 'front_desk');
+    act_as($front, $p);
+    assert_status(200, http('GET', '/dashboard'), 'front desk never gets it');
+
+    make_gateway($p, 'pay_at_property', [], [], 1, 'live');
+    make_gateway($p, 'bank_transfer', ['bank_name' => 'BOC', 'account_name' => 'Walawwa', 'account_number' => '123'], [], 1, 'live');
+    $steps = fn() => onboarding_steps(row('SELECT * FROM properties WHERE id = ?', [$p['id']]));
+    assert_true($steps()['payments']['done']);
+    assert_contains('Take card payments online', implode(',', onboarding_missing($steps())));
+    act_as($o, $p);
+    http('POST', '/dashboard/setup', ['do' => 'skip', 'step' => 'online']);
+    assert_true($steps()['online']['skipped']);
+    assert_not_contains('Take card payments online', implode(',', onboarding_missing($steps())));
+    assert_contains('add this later', http('GET', '/dashboard/setup')['body']);
+    make_gateway($p, 'payhere', ['merchant_id' => PH_MERCHANT], ['merchant_secret' => PH_SECRET]);
+    assert_true($steps()['online']['done']);
+    assert_contains('Test a PayHere payment', implode(',', onboarding_missing($steps())), 'adding one later brings its test back');
+}
+
+function test_super_admin_deletes_only_a_property_without_real_business(): void
+{
+    $p = create_demo_property(); // lots of related rows: rooms, rates, photos, bookings, payments
+    $pid = (int)$p['id'];
+    q("UPDATE properties SET is_demo = 0, status = 'draft' WHERE id = ?", [$pid]);
+    q('UPDATE bookings SET is_test = 1 WHERE property_id = ?', [$pid]);
+    $keep = make_property(['slug' => 'keep-me']);
+    $kr = make_room_type($keep);
+    make_booking($keep, $kr, make_unit($keep, $kr), p0_day(3), p0_day(4));
+    $o = owner_of($p);
+    act_as($o, $p);
+    assert_status(403, http('POST', "/admin/properties/$pid/delete", ['confirm' => DEMO_SLUG]));
+    $admin = op_admin();
+    act_as($admin);
+    assert_contains('Delete for good', http('GET', "/admin/properties/$pid")['body']);
+    http('POST', "/admin/properties/$pid/delete", ['confirm' => 'wrong']);
+    assert_true((bool)val('SELECT id FROM properties WHERE id = ?', [$pid]), 'needs the address typed');
+    q('UPDATE bookings SET is_test = 0 WHERE property_id = ? LIMIT 1', [$pid]);
+    http('POST', "/admin/properties/$pid/delete", ['confirm' => DEMO_SLUG]);
+    assert_true((bool)val('SELECT id FROM properties WHERE id = ?', [$pid]), 'a real booking keeps it');
+    q('UPDATE bookings SET is_test = 1 WHERE property_id = ?', [$pid]);
+    $logs = (int)val('SELECT COUNT(*) FROM activity_logs');
+    assert_eq('/admin/properties', http('POST', "/admin/properties/$pid/delete", ['confirm' => DEMO_SLUG])['location']);
+    assert_eq(null, val('SELECT id FROM properties WHERE id = ?', [$pid]));
+    foreach (rows("SELECT table_name AS t FROM information_schema.columns WHERE table_schema = DATABASE() AND column_name = 'property_id' AND table_name <> 'activity_logs'") as $r)
+        assert_eq(0, (int)val('SELECT COUNT(*) FROM `' . $r['t'] . '` WHERE property_id = ?', [$pid]), $r['t']);
+    assert_true((int)val('SELECT COUNT(*) FROM activity_logs') > $logs, 'history is kept and the delete is logged');
+    assert_eq(1, (int)val('SELECT COUNT(*) FROM bookings WHERE property_id = ?', [$keep['id']]), 'other properties untouched');
+    assert_true((bool)val('SELECT id FROM users WHERE id = ?', [$o['id']]), 'the owner keeps their login');
+    act_as($o);
+    assert_status(403, http('GET', '/dashboard'));
+
+    assert_eq('A live property can\'t be deleted. Suspend it instead.', delete_property_problem($keep));
+    assert_contains('demo', delete_property_problem(create_demo_property()));
+}

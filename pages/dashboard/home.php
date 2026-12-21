@@ -18,6 +18,8 @@ $steps = [
 ];
 $done = count(array_filter($steps, fn($s) => $s[1]));
 $guide = $p['status'] === 'draft' && can('settings.edit') && feature_on('setup_guide', tenant_id()) ? onboarding_steps($p) : null;
+// Until setup is finished, signing in opens the guide first, like an installer. "Go to the dashboard for now" skips it until the next sign-in.
+if ($guide && !$p['golive_requested_at'] && onboarding_missing($guide) && empty($_SESSION['setup_later'][tenant_id()])) redirect('/dashboard/setup');
 
 layout_start('Overview', ['zone' => 'dashboard']);
 $first = ($n = current_user()['name']) ? explode(' ', $n)[0] : '';

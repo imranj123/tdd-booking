@@ -17,7 +17,10 @@ function onboarding_steps(array $p): array
         'rooms' => $step('Add your rooms', 'A room type, and each real room of that type.', $rooms > 0, '/dashboard/rooms', 'inventory.edit'),
         'rates' => $step('Set your rates', 'Every room type needs a base rate. Seasons can come later.', $rooms > 0 && $noRate === 0, '/dashboard/rates', 'inventory.edit'),
         'policies' => $step('Set taxes, deposit and cancellation policy', 'Guests agree to these before they pay.', trim((string)$p['cancellation_policy']) !== '', '/dashboard/settings/policies', 'settings.edit'),
-        'payments' => $step('Switch on a payment method', 'Guests pay straight into your own account.', (bool)checkout_gateways($p), '/dashboard/settings/payments', 'payments.edit'),
+        'payments' => $step('Choose how guests pay', 'Pay at property and bank transfer work straight away. For bank transfer, add your bank details so guests know where to send the money.',
+            (bool)checkout_gateways($p), '/dashboard/settings/payments', 'payments.edit'),
+        'online' => $step('Take card payments online', 'PayHere or payments.lk, paid into your own account. You can add this later: guests pay at the property or by bank transfer until then.',
+            (bool)array_filter(array_keys(checkout_gateways($p)), fn($g) => empty(PAYMENT_GATEWAYS[$g]['manual'])), '/dashboard/settings/payments', 'payments.edit', true, true),
         'channels' => $step('Connect your Airbnb and Booking.com calendars', 'Blocks dates booked there. Calendars update from time to time, not instantly.',
             $n('SELECT COUNT(*) FROM calendar_connections WHERE property_id = ? AND is_active = 1 AND import_url IS NOT NULL') > 0, '/dashboard/channels', 'calendar.edit', true, true),
         'photos' => $step('Add photos', 'Shown on your booking page.', $n('SELECT COUNT(*) FROM property_photos WHERE property_id = ?') + $n('SELECT COUNT(*) FROM room_type_photos WHERE property_id = ?') > 0, '/dashboard/rooms', 'inventory.edit', false),
@@ -37,6 +40,13 @@ function onboarding_steps(array $p): array
     }
     foreach ($out as $k => $s) $out[$k]['skipped'] = !$s['done'] && $s['skip'] && in_array($k, $skipped, true);
     return $out;
+}
+
+// The step to do now: the first required one left, else the first optional one, else null.
+function onboarding_next(array $steps): ?string
+{
+    foreach ([true, false] as $req) foreach ($steps as $k => $s) if ($s['required'] === $req && !$s['done'] && !$s['skipped']) return $k;
+    return null;
 }
 
 // Required steps that are neither done nor answered with "not needed".
@@ -84,6 +94,61 @@ function after_going_live(int $pid): void
         $n++;
     }
     log_activity('property.went_live', ['property_id' => $pid, 'entity_type' => 'property', 'entity_id' => $pid, 'meta' => ['tests_ended' => $n]]);
+}
+
+// Why a property can't be deleted, or null when it can. Only a property that never did real business can go.
+function delete_property_problem(array $p): ?string
+{
+    $pid = [(int)$p['id']];
+    if (!empty($p['is_demo'])) return 'This is the demo. Manage it on the Demo page.';
+    if ($p['status'] === 'active') return 'A live property can\'t be deleted. Suspend it instead.';
+    if ($n = (int)val('SELECT COUNT(*) FROM bookings WHERE property_id = ? AND is_test = 0', $pid)) return "It has $n real booking" . ($n === 1 ? '' : 's') . '. Suspend it instead, so their history is kept.';
+    if ((int)val("SELECT COUNT(*) FROM statements WHERE property_id = ? AND status IN ('issued', 'paid')", $pid)) return 'It has issued statements. Suspend it instead, so the billing history is kept.';
+    return null;
+}
+
+/**
+ * Deletes a property and everything that belongs to it, all or nothing. The activity log keeps its entries (they are sealed history).
+ * Rows are removed table by table, retrying the ones other rows still point at. Returns an error, or null when it is gone.
+ */
+function delete_property(array $p, ?int $userId): ?string
+{
+    $pid = (int)$p['id'];
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $p = row('SELECT * FROM properties WHERE id = ? FOR UPDATE', [$pid]);
+        if (!$p) { $pdo->rollBack(); return 'This property no longer exists.'; }
+        if ($err = delete_property_problem($p)) { $pdo->rollBack(); return $err; }
+        $left = array_column(rows("SELECT table_name AS t FROM information_schema.columns WHERE table_schema = DATABASE() AND column_name = 'property_id'
+            AND table_name NOT IN ('activity_logs', 'properties')"), 't');
+        for ($pass = 0; $left && $pass <= count($left); $pass++) {
+            foreach ($left as $i => $t) {
+                try {
+                    q('DELETE FROM `' . ident($t) . '` WHERE property_id = ?', [$pid]);
+                    unset($left[$i]);
+                } catch (PDOException $e) {
+                    if ($e->getCode() !== '23000') throw $e; // still pointed at by another table: next pass
+                }
+            }
+        }
+        if ($left) throw new RuntimeException('Could not empty: ' . implode(', ', $left));
+        q('DELETE FROM properties WHERE id = ?', [$pid]);
+        log_activity('property.deleted', ['property_id' => $pid, 'user_id' => $userId, 'entity_type' => 'property', 'entity_id' => $pid, 'meta' => ['name' => $p['name'], 'slug' => $p['slug']]]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    remove_dir(storage_path('photos/p' . $pid));
+    return null;
+}
+
+function remove_dir(string $dir): void
+{
+    if (!is_dir($dir) || is_link($dir)) return;
+    foreach (array_diff(scandir($dir) ?: [], ['.', '..']) as $f) is_dir("$dir/$f") && !is_link("$dir/$f") ? remove_dir("$dir/$f") : @unlink("$dir/$f");
+    @rmdir($dir);
 }
 
 // A draft property's booking page, for its own team only. Everyone else gets "not found".

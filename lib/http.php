@@ -67,6 +67,7 @@ function routes(): array
         ['GET', '/admin/properties', 'admin', 'admin/properties'],
         ['GET|POST', '/admin/properties/new', 'admin', 'admin/property_form'],
         ['GET', '/admin/properties/{id}', 'admin', 'admin/property_show'],
+        ['POST', '/admin/properties/{id}/delete', 'admin', 'admin/property_delete'],
         ['POST', '/admin/properties/{id}/go-live', 'admin', 'admin/property_go_live'],
         ['GET|POST', '/admin/properties/{id}/edit', 'admin', 'admin/property_form'],
         ['POST', '/admin/properties/{id}/owner', 'admin', 'admin/property_owner'],

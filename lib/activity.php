@@ -106,7 +106,7 @@ const ACTIVITY_GROUPS = [
         'branding.logo_removed' => 'Logo removed', 'payments.updated' => 'Payment settings changed', 'translations.saved' => 'Translations saved',
         'team.invited' => 'Team member invited', 'team.role_changed' => 'Role changed', 'team.removed' => 'Team member removed', 'property.owner_added' => 'Owner added',
         'admin.opened_dashboard' => BRAND . ' support opened this dashboard', 'domain.added' => 'Domain added', 'domain.verified' => 'Domain verified', 'domain.unverified' => 'Domain no longer verified',
-        'property.golive_requested' => 'Asked to go live', 'property.went_live' => 'Property went live', 'domain.removed' => 'Domain removed', 'domain.primary' => 'Main domain changed',
+        'property.golive_requested' => 'Asked to go live', 'property.went_live' => 'Property went live', 'property.deleted' => 'Property deleted', 'domain.removed' => 'Domain removed', 'domain.primary' => 'Main domain changed',
     ]],
     'channels' => ['name' => 'Channels', 'actions' => [
         'ical.connection_added' => 'Calendar connected', 'ical.connection_url_changed' => 'Calendar link changed', 'ical.connection_paused' => 'Calendar paused', 'ical.connection_resumed' => 'Calendar resumed',

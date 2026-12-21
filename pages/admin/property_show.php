@@ -103,4 +103,12 @@ page_head($p['name'], PROPERTY_TYPES[$p['type']] . ' · ' . trim($p['city'] . ',
     </section>
   </div>
 </div>
+<?php $why = delete_property_problem($p); ?>
+<section class="card danger-zone"><h2>Delete property</h2>
+<?php if ($why): ?><p class="muted"><?= h($why) ?></p>
+<?php else: ?><p>Removes the property, its rooms, rates, photos, test bookings and settings for good. Its team keeps their logins. This can't be undone.</p>
+  <form method="post" action="/admin/properties/<?= $id ?>/delete" class="form" data-confirm="Delete <?= h($p['name']) ?> for good?"><?= csrf_field() ?>
+    <?= field('confirm', ['label' => 'Type ' . $p['slug'] . ' to confirm', 'required' => true, 'maxlen' => 120], '') ?>
+    <button class="btn danger" type="submit">Delete for good</button></form>
+<?php endif; ?></section>
 <?php layout_end();
