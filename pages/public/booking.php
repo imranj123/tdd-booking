@@ -184,7 +184,7 @@ if ($sub === 'extras') {
       <div class="addon-card"><div><b><?= $T('Extra bed') ?> · <?= h($types[$rid]['name']) ?></b><small><?= h(money($types[$rid]['extra_bed_rate'], $cur)) ?><?= approx_html($types[$rid]['extra_bed_rate'], $cur) ?> / <?= $T('night') ?></small></div>
         <label class="sr-only" for="bed<?= (int)$rid ?>"><?= $T('Extra beds') ?></label><select id="bed<?= (int)$rid ?>" name="beds[<?= (int)$rid ?>]"><?php for ($i = 0; $i <= $max; $i++): ?><option<?= (int)($x['beds'][$rid] ?? 0) === $i ? ' selected' : '' ?>><?= $i ?></option><?php endfor; ?></select></div>
     <?php endforeach; ?>
-    <?php foreach ($offer as $a): $aid = (int)$a['id']; $cur_qty = (int)($x['addons'][$aid]['qty'] ?? 0); ?>
+    <?php $groups = feature_on('experiences', $pid) ? addons_by_category($offer) : ['extra' => $offer]; foreach ($groups as $cat => $group): if (count($groups) > 1): ?><h2 class="addon-group"><?= $T(ADDON_CATEGORIES[$cat]) ?></h2><?php endif; foreach ($group as $a): $aid = (int)$a['id']; $cur_qty = (int)($x['addons'][$aid]['qty'] ?? 0); ?>
       <div class="addon-card">
         <?php if ($a['photo_path']): ?><img src="<?= h(photo_url($pid, $a['photo_path'])) ?>" alt="" loading="lazy"><?php endif; ?>
         <div><b><?= h($a['name']) ?></b><small><?= h(money($a['price'], $cur) . addon_price_suffix($a['pricing_type'])) ?><?= approx_html($a['price'], $cur) ?><?= in_array($a['pricing_type'], ['per_guest', 'per_guest_night'], true) ? ' · ' . h(tn($guests, '{n} guest', '{n} guests')) : '' ?></small>
@@ -197,7 +197,7 @@ if ($sub === 'extras') {
           <label class="addon-check"><input type="checkbox" name="addons[<?= $aid ?>][qty]" value="1"<?= $cur_qty ? ' checked' : '' ?>> <?= $T('Add') ?></label>
         <?php endif; ?>
       </div>
-    <?php endforeach; ?>
+    <?php endforeach; endforeach; ?>
     <div class="form-actions"><button class="btn accent lg" type="submit"><?= $T('Continue') ?></button> <a class="btn ghost" href="<?= h($next) ?>"><?= $T('Skip') ?></a></div>
   </form>
 <?php

@@ -546,3 +546,4 @@ main.public { max-width: 1120px; padding-top: 18px; }
 .direct-perks { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
 .direct-perks li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--pill); background: rgba(255,255,255,.8); border: 1px solid var(--line); font-size: 14px; }
 .direct-perks svg { width: 16px; height: 16px; color: var(--brand); }
+.addon-group { font-size: 17px; margin: 18px 0 6px; }

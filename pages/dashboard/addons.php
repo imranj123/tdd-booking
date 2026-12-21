@@ -12,7 +12,9 @@ $mode = $params['id'] ?? null;
 if ($mode === 'schedule') {
     $from = valid_date((string)query('from')) ? (string)query('from') : property_today($p);
     $to = add_days($from, 13);
-    $lines = rows("SELECT ba.*, b.reference, b.guest_name, b.check_in, b.check_out, b.id AS bid FROM booking_addons ba
+    $exp = feature_on('experiences', $pid);
+    $sup = $exp ? array_column(rows('SELECT id, supplier_name, supplier_phone, supplier_email FROM addons WHERE property_id = ?', [$pid]), null, 'id') : [];
+    $lines = rows("SELECT ba.*, b.reference, b.guest_name, b.check_in, b.check_out, b.adults, b.children, b.id AS bid FROM booking_addons ba
         JOIN bookings b ON b.id = ba.booking_id AND b.property_id = ba.property_id
         WHERE ba.property_id = ? AND b.status IN ('confirmed','checked_in','awaiting_approval') AND COALESCE(ba.service_date, b.check_in) BETWEEN ? AND ?
         ORDER BY COALESCE(ba.service_date, b.check_in), ba.name", [$pid, $from, $to]);
@@ -22,12 +24,15 @@ if ($mode === 'schedule') {
     <form method="get" class="card form inline-form"><label>From <input type="date" name="from" value="<?= h($from) ?>"></label> <button class="btn ghost" type="submit">Show</button></form>
     <section class="card">
     <?php if (!$lines): ?><p class="muted">Nothing booked from <?= h(nice_date($from)) ?> to <?= h(nice_date($to)) ?>.</p><?php else: $day = null; ?>
-    <div class="table-wrap"><table class="table"><thead><tr><th>Day</th><th>Add-on</th><th>Guest</th><th>Details</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Day</th><th>Add-on</th><th>Guest</th><th>Details</th><?= $exp ? '<th>Supplier</th>' : '' ?></tr></thead><tbody>
     <?php foreach ($lines as $l): $d = $l['service_date'] ?: $l['check_in']; $info = $l['info'] ? (json_decode($l['info'], true) ?: []) : []; ?>
       <tr><td class="nowrap"><?= $d !== $day ? h(date('D j M', strtotime($day = $d))) : '' ?></td>
         <td><?= h($l['name']) ?><?= (int)$l['quantity'] > 1 ? ' × ' . (int)$l['quantity'] : '' ?></td>
         <td><a href="/dashboard/bookings/<?= (int)$l['bid'] ?>"><?= h($l['reference']) ?></a> · <?= h($l['guest_name']) ?></td>
-        <td class="small"><?php foreach ($info as $k => $v) if ((string)$v !== '') echo h($k) . ': ' . h((string)$v) . '<br>'; ?></td></tr>
+        <td class="small"><?php foreach ($info as $k => $v) if ((string)$v !== '') echo h($k) . ': ' . h((string)$v) . '<br>'; ?></td>
+        <?php if ($exp): $s = $sup[(int)$l['addon_id']] ?? null; ?><td class="small"><?php if ($s && ($s['supplier_name'] || $s['supplier_phone'] || $s['supplier_email'])): ?><?= h((string)$s['supplier_name']) ?>
+          <?php if ($s['supplier_phone']): ?><br><a href="tel:<?= h(preg_replace('/[^\d+]/', '', $s['supplier_phone'])) ?>"><?= h($s['supplier_phone']) ?></a><?php endif; ?>
+          <?php if ($m = supplier_mailto($l, $s, $p)): ?><br><a href="<?= h($m) ?>">Email the details</a><?php endif; ?><?php else: ?><span class="muted">—</span><?php endif; ?></td><?php endif; ?></tr>
     <?php endforeach; ?></tbody></table></div>
     <?php endif; ?>
     </section>
@@ -70,6 +75,8 @@ if ($id && !$a) abort(404);
 $self = $a ? '/dashboard/addons/' . $a['id'] : '/dashboard/addons/new';
 $defs = addon_defs($types);
 $defs['price']['label'] .= " ($cur)";
+$exp = feature_on('experiences', $pid);
+if ($exp) $defs += experience_defs();
 $names = array_keys($defs);
 $values = $a ? $a + ['info_fields_text' => implode(', ', addon_info_fields($a))] : ['pricing_type' => 'per_booking', 'taxable' => 1, 'is_active' => 1, 'max_quantity' => 1, 'lead_hours' => 0];
 $chosenRt = $a && $a['room_type_ids'] ? array_map('intval', json_decode($a['room_type_ids'], true) ?: []) : [];
@@ -116,6 +123,8 @@ if ($errors) echo '<div class="flash err" role="alert">' . h($errors['photo'] ??
 <form method="post" action="<?= h($self) ?>" class="card form" enctype="multipart/form-data">
   <?= csrf_field() ?>
   <?= fields($defs, ['name', 'description'], $values, $errors) ?>
+  <?php if ($exp): ?><div class="grid-2"><?= fields($defs, ['category', 'supplier_name', 'supplier_phone', 'supplier_email'], $values + ['category' => 'extra'], $errors) ?></div>
+  <p class="muted small">The guest pays you for it like any add-on; you pay your supplier yourself.</p><?php endif; ?>
   <div class="grid-3"><?= fields($defs, ['price', 'pricing_type', 'max_quantity'], $values, $errors) ?></div>
   <div class="grid-2"><?= fields($defs, ['info_fields_text', 'lead_hours', 'min_nights'], $values, $errors) ?></div>
   <div class="grid-2"><?= fields($defs, ['available_from', 'available_to'], $values, $errors) ?></div>

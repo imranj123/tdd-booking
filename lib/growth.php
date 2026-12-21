@@ -164,3 +164,39 @@ function price_suggestions(array $p, string $today): array
     }
     return $out;
 }
+
+/* ======================= Experiences and transfers (feature experiences) ======================= */
+
+// The guest pays the property, as for any add-on; the property settles with its supplier itself. Isthoppu never pays suppliers.
+const ADDON_CATEGORIES = ['extra' => 'Extras', 'experience' => 'Experiences', 'transfer' => 'Transfers'];
+
+function experience_defs(): array
+{
+    return [
+        'category' => ['label' => 'Show under', 'type' => 'select', 'options' => ADDON_CATEGORIES, 'required' => true],
+        'supplier_name' => ['label' => 'Supplier (only your team sees this)', 'maxlen' => 120, 'placeholder' => 'Kandy Tours, driver Nimal…'],
+        'supplier_phone' => ['label' => 'Supplier phone', 'type' => 'tel', 'maxlen' => 40],
+        'supplier_email' => ['label' => 'Supplier email', 'type' => 'email', 'maxlen' => 190],
+    ];
+}
+
+/** Groups offerable add-ons by category in ADDON_CATEGORIES order: [category => [addons]]. */
+function addons_by_category(array $addons): array
+{
+    $out = [];
+    foreach (array_keys(ADDON_CATEGORIES) as $c) foreach ($addons as $a) if (($a['category'] ?? 'extra') === $c) $out[$c][] = $a;
+    foreach ($addons as $a) if (!isset(ADDON_CATEGORIES[$a['category'] ?? 'extra'])) $out['extra'][] = $a;
+    return $out;
+}
+
+/** A mailto link that lets staff send one booked add-on to its supplier from their own email. No guest contact details are included. */
+function supplier_mailto(array $line, array $addon, array $p): ?string
+{
+    if (!filter_var((string)$addon['supplier_email'], FILTER_VALIDATE_EMAIL)) return null;
+    $d = $line['service_date'] ?: $line['check_in'];
+    $info = $line['info'] ? (json_decode($line['info'], true) ?: []) : [];
+    $body = "Booking from {$p['name']}\n\n{$line['name']}" . ((int)$line['quantity'] > 1 ? ' × ' . (int)$line['quantity'] : '') . "\nDate: " . date('D j M Y', strtotime($d))
+        . "\nReference: {$line['reference']}\nGuests: " . ((int)$line['adults'] + (int)$line['children']);
+    foreach ($info as $k => $v) if ((string)$v !== '') $body .= "\n$k: $v";
+    return 'mailto:' . rawurlencode($addon['supplier_email']) . '?subject=' . rawurlencode($line['name'] . ' · ' . date('j M', strtotime($d)) . ' · ' . $line['reference']) . '&body=' . rawurlencode($body);
+}

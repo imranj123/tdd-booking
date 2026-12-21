@@ -193,3 +193,58 @@ function test_price_suggestions_page_is_per_property_and_behind_flag(): void
     assert_contains('Garden Room', $body);
     assert_true(!str_contains($body, 'Secret B Suite'), 'no other property');
 }
+
+/* ---------- experiences and transfers ---------- */
+
+function test_experiences_group_on_extras_and_supplier_stays_private(): void
+{
+    [$p, $rt] = p8_fixture('p8-ex', 'PEX');
+    insert('addons', ['property_id' => $p['id'], 'name' => 'Airport pickup', 'price' => '9000.00', 'pricing_type' => 'per_booking', 'max_quantity' => 1, 'lead_hours' => 0, 'taxable' => 0, 'is_active' => 1,
+        'category' => 'transfer', 'supplier_name' => 'Driver Nimal', 'supplier_phone' => '+94 77 123 4567', 'supplier_email' => 'nimal@example.com', 'created_at' => now(), 'updated_at' => now()]);
+    insert('addons', ['property_id' => $p['id'], 'name' => 'Tea factory tour', 'price' => '5000.00', 'pricing_type' => 'per_booking', 'max_quantity' => 1, 'lead_hours' => 0, 'taxable' => 0, 'is_active' => 1,
+        'category' => 'experience', 'created_at' => now(), 'updated_at' => now()]);
+    $q = '/p8-ex/extras?check_in=' . p8_days(20) . '&check_out=' . p8_days(22) . '&adults=2&children=0&qty[' . $rt . ']=1';
+    $off = http('GET', $q)['body'];
+    assert_contains('Airport pickup', $off);
+    assert_true(!str_contains($off, '>Transfers<'), 'no groups while off');
+    save_feature('experiences', 'on', []);
+    $on = http('GET', $q)['body'];
+    assert_contains('>Transfers<', $on);
+    assert_contains('>Experiences<', $on);
+    assert_true(strpos($on, 'Tea factory tour') < strpos($on, 'Airport pickup'), 'experiences before transfers');
+    assert_true(!str_contains($on, 'Nimal'), 'supplier never shown to guests');
+}
+
+function test_supplier_on_schedule_with_email_and_no_guest_contact(): void
+{
+    [$p, $rt, $u] = p8_fixture('p8-ex2', 'PEY');
+    [$other] = p8_fixture('p8-ex3', 'PEZ');
+    save_feature('experiences', 'on', []);
+    $aid = insert('addons', ['property_id' => $p['id'], 'name' => 'Airport pickup', 'price' => '9000.00', 'pricing_type' => 'per_booking', 'max_quantity' => 1, 'lead_hours' => 0, 'taxable' => 0, 'is_active' => 1,
+        'category' => 'transfer', 'supplier_name' => 'Driver Nimal', 'supplier_email' => 'nimal@example.com', 'created_at' => now(), 'updated_at' => now()]);
+    $bid = p8_booking($p, $rt, $u, p8_days(2), p8_days(4));
+    insert('booking_addons', ['property_id' => $p['id'], 'booking_id' => $bid, 'addon_id' => $aid, 'name' => 'Airport pickup', 'pricing_type' => 'per_booking', 'unit_price' => '9000.00',
+        'quantity' => 1, 'total' => '9000.00', 'taxable' => 0, 'info' => e_json(['Flight number' => 'UL 504']), 'service_date' => p8_days(2), 'created_at' => now()]);
+    act_as(owner_of($p), $p);
+    $body = http('GET', '/dashboard/addons/schedule')['body'];
+    assert_contains('Driver Nimal', $body);
+    assert_contains('mailto:nimal%40example.com', $body);
+    assert_contains('UL%20504', $body);
+    $email = (string)val('SELECT guest_email FROM bookings WHERE id = ?', [$bid]);
+    assert_true(!str_contains($body, rawurlencode($email)), 'guest email not sent to supplier');
+    act_as(owner_of($other), $other);
+    assert_true(!str_contains(http('GET', '/dashboard/addons/schedule')['body'], 'Driver Nimal'), 'other property');
+}
+
+function test_addon_form_saves_category_and_supplier_only_when_on(): void
+{
+    [$p] = p8_fixture('p8-ex4', 'PEW');
+    act_as(owner_of($p), $p);
+    assert_true(!str_contains(http('GET', '/dashboard/addons/new')['body'], 'supplier_name'), 'hidden while off');
+    save_feature('experiences', 'selected', [(int)$p['id']]);
+    http('POST', '/dashboard/addons/new', ['name' => 'Safari', 'price' => '15000', 'pricing_type' => 'per_booking', 'max_quantity' => 1, 'lead_hours' => 0, 'min_nights' => 0,
+        'category' => 'experience', 'supplier_name' => 'Yala Jeeps', 'supplier_email' => 'jeeps@example.com', 'is_active' => 1]);
+    $a = row("SELECT * FROM addons WHERE property_id = ? AND name = 'Safari'", [$p['id']]);
+    assert_eq('experience', $a['category'] ?? null);
+    assert_eq('Yala Jeeps', $a['supplier_name'] ?? null);
+}

@@ -27,6 +27,7 @@ const FEATURES = [
     'direct_perks' => ['name' => '"Best price here" badge', 'about' => 'Properties set their own badge text and up to four reasons to book direct (free breakfast, late check-out…), shown at the top of their booking page.'],
     'returning_guests' => ['name' => 'Returning-guest offers', 'about' => 'A promotion kind applied automatically when the guest\'s email already had a stay at this property that has ended (never OTA or test bookings).'],
     'price_suggestions' => ['name' => 'Price suggestions', 'about' => 'Rates → Suggestions: for the next 8 weeks, how full each room type is and a suggested price up or down. Suggestions only; rates never change by themselves.'],
+    'experiences' => ['name' => 'Experiences and transfers', 'about' => 'Add-ons can be shown as Experiences or Transfers and carry a supplier contact; the add-on schedule shows the supplier with a ready email. Guests still pay the property; it settles with its suppliers.'],
     'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];
