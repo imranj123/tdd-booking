@@ -45,6 +45,7 @@ require __DIR__ . '/guests.php';
 require __DIR__ . '/changes.php';
 require __DIR__ . '/housekeeping.php';
 require __DIR__ . '/support.php';
+require __DIR__ . '/analytics.php';
 require __DIR__ . '/seo.php';
 require __DIR__ . '/ical.php';
 require __DIR__ . '/health.php';

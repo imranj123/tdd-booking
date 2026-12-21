@@ -104,6 +104,7 @@ function confirm_booking(array $b, array $o = []): bool
     log_activity('booking.confirmed', ['property_id' => (int)$b['property_id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'],
         'meta' => ['reference' => $b['reference'], 'via' => $o['provider'] ?? $o['method'] ?? 'manual', 'amount' => $amount]]);
     if (empty($alreadyLive)) {
+        if ($b['source'] === 'website' && !$b['is_test']) funnel_count(booking_property($b), 'bookings');
         queue_guest_email($b, 'confirmation');
         queue_owner_email($b, 'new_booking');
     }

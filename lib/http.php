@@ -60,6 +60,7 @@ function routes(): array
         ['GET|POST', '/invite', 'guest', 'auth/set_password'],
         ['GET|POST', '/account', 'user', 'account'],
         ['GET|POST', '/account/two-step', 'user', 'two_step'],
+        ['GET', '/account/portfolio', 'user', 'portfolio'],
         ['GET|POST', '/login/code', 'guest', 'auth/code'],
         ['GET|POST', '/demo', 'guest', 'auth/demo'],
 
@@ -85,6 +86,7 @@ function routes(): array
         ['GET|POST', '/admin/payment-checks', 'admin', 'admin/payment_checks'],
         ['GET', '/admin/disputes', 'admin', 'admin/disputes'],
         ['GET', '/admin/support', 'admin', 'admin/support'],
+        ['GET|POST', '/admin/organisations', 'admin', 'admin/organisations'],
         ['GET|POST', '/admin/support/{id}', 'admin', 'admin/support'],
         ['GET|POST', '/admin/disputes/{id}', 'admin', 'admin/disputes'],
         ['GET|POST', '/admin/demo', 'admin', 'admin/demo'],
@@ -140,6 +142,7 @@ function routes(): array
         ['POST', '/payments/payments-lk/{id}/notify', 'webhook', 'webhook_payments_lk'],
         ['POST', '/_system/daily', 'system', 'system/daily'],
         ['GET', '/dashboard/reports', 'dashboard', 'dashboard/reports', ['perm' => 'reports.view']],
+        ['GET', '/dashboard/reports/insights', 'dashboard', 'dashboard/insights', ['perm' => 'reports.view', 'feature' => 'advanced_analytics']],
         ['GET', '/dashboard/billing', 'dashboard', 'dashboard/billing', ['perm' => 'reports.view']],
         ['GET', '/dashboard/billing/{id}', 'dashboard', 'dashboard/billing', ['perm' => 'reports.view']],
         ['GET', '/dashboard/billing/{id}/pdf', 'dashboard', 'dashboard/billing', ['perm' => 'reports.view', 'pdf' => true]],

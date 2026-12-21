@@ -9,6 +9,8 @@ const FEATURES = [
     'setup_guide' => ['name' => 'Setup guide', 'about' => 'New properties get a step by step guide, a private preview of their booking page for a test booking, and a "ready to go live" button.'],
     'payment_checks' => ['name' => 'Payment checks for owners', 'about' => 'Owners and managers see payments that need attention: not confirmed, wrong amount, chargebacks, cancelled with money kept.'],
     'commission_disputes' => ['name' => 'Commission disputes', 'about' => 'Owners and managers can question a line on a statement. An agreed credit goes on the next statement.'],
+    'advanced_analytics' => ['name' => 'Insights', 'about' => 'Booking pace, website conversion, direct against OTA and a forecast under Reports → Insights. Conversion counting starts when it is switched on.'],
+    'portfolio_reports' => ['name' => 'Combined reports', 'about' => 'People on several properties see them side by side at /account/portfolio. Only properties where they can see reports.'],
     'booking_changes' => ['name' => 'Change bookings', 'about' => 'Staff can move a booking to new dates, guests or rooms, with the price worked out again.'],
     'guest_change_requests' => ['name' => 'Guest change requests', 'about' => 'Guests ask for new dates on their booking page; staff approve or decline.'],
     'housekeeping' => ['name' => 'Housekeeping', 'about' => 'Cleaning status, tasks and repairs, and a Housekeeping role that sees no guest details.'],

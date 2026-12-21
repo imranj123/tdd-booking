@@ -214,6 +214,7 @@ if ($sub === 'details') {
     $x = $extrasIn($_GET);
     $back = $url('/extras', $sq($search) + ['qty' => $sel] + $extrasQuery($x));
     try { $rooms = room_extras($rooms, $search, $sel, $typesById(), $x['beds']); } catch (HoldConflict $e) { flash(t($e->getMessage()), 'err'); redirect($back); }
+    if (!is_post()) funnel_count($p, 'details');
     $price = price_booking($p, $search['check_in'], $search['check_out'], $rooms, ['addons' => $x['addons'],
         'guests' => array_sum(array_map(fn($r) => $r['adults'] + $r['children'], $rooms))]);
     if ($price['addon_errors']) { flash(implode(' ', $price['addon_errors']), 'err'); redirect($back); }
@@ -237,6 +238,7 @@ if ($sub === 'details') {
             try {
                 $b = create_hold($p, $search, $sel, !empty($p['is_demo']) ? demo_guest() : ['name' => $v['name'], 'email' => mb_strtolower($v['email']), 'phone' => '+' . $dial . ' ' . ltrim($num, '0'),
                     'country' => $v['country'], 'special_requests' => ($v['special_requests'] ?? '') ?: null], 'website', ['addons' => $x['addons'], 'beds' => $x['beds'], 'visitor' => client_ip(), 'is_test' => $p['status'] === 'draft']);
+                if (!$b['is_test']) funnel_count($p, 'holds');
                 if (($v['remind'] ?? '') === '1' && feature_on('checkout_recovery', $pid)) q('UPDATE bookings SET recovery_consent = 1 WHERE id = ? AND property_id = ?', [$b['id'], $pid]);
                 redirect($url('/review/' . $b['manage_token']));
             } catch (HoldConflict $e) {
@@ -597,6 +599,10 @@ $hasSearch = isset($_GET['check_in']) || isset($_GET['check_out']);
 [$search, $serr] = $hasSearch ? validate_search($p, $_GET) : [null, []];
 $needAges = $search && $search['query']['children'] > 0 && $search['ages'] === null;
 $results = $search && !$needAges ? search_results($p, $search) : [];
+if ($results && !is_post()) {
+    funnel_count($p, 'searches');
+    if (array_filter($results, fn($r) => $r['available'])) funnel_count($p, 'results');
+}
 $v = $search ?? ['check_in' => query('check_in'), 'check_out' => query('check_out'), 'adults' => query('adults', '2'), 'children' => query('children', '0')];
 $where = trim($p['city'] . ', ' . $p['district'], ', ');
 $tagline = t(PROPERTY_TYPES[$p['type']]) . ($where !== '' ? ' · ' . $where : '');

@@ -28,7 +28,7 @@ function admin_nav(): array
 {
     return [
         'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/payment-checks', 'Payment checks', 'card'], ['/admin/billing', 'Billing', 'card'], ['/admin/disputes', 'Disputes', 'list'], ['/admin/support', 'Support', 'activity']],
-        'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity'], ['/admin/features', 'Features', 'settings'], ['/admin/health', 'System health', 'activity'], ['/admin/demo', 'Demo', 'globe']],
+        'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/organisations', 'Property groups', 'building'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity'], ['/admin/features', 'Features', 'settings'], ['/admin/health', 'System health', 'activity'], ['/admin/demo', 'Demo', 'globe']],
     ];
 }
 
@@ -40,6 +40,8 @@ function dashboard_nav(): array
     $account[] = ['/dashboard/team', 'Team', 'users'];
     if (can('activity.view') && feature_on('owner_activity_log', tenant_id())) $account[] = ['/dashboard/activity', 'Activity', 'activity'];
     $money = can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', BRAND . ' billing', 'card']] : [];
+    if (can('reports.view') && feature_on('advanced_analytics', tenant_id())) array_splice($money, 1, 0, [['/dashboard/reports/insights', 'Insights', 'activity']]);
+    if (count(portfolio_properties(current_user())) >= 2) $account[] = ['/account/portfolio', 'All properties', 'building'];
     if (can('bookings.override') && feature_on('payment_checks', tenant_id())) array_unshift($money, ['/dashboard/payment-checks', 'Payment checks', 'card']);
     $setup = current_property()['status'] === 'draft' && can('settings.edit') && feature_on('setup_guide', tenant_id()) ? [['/dashboard/setup', 'Setup guide', 'settings']] : [];
     $guestNav = [];
