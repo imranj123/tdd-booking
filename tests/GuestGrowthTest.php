@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 function gg_fixture(string $slug = 'gg-stay'): array
 {
-    $p = make_property(['slug' => $slug, 'name' => 'GG ' . $slug, 'code' => strtoupper(substr($slug, 0, 3))]);
+    $p = make_property(['slug' => $slug, 'name' => 'GG ' . $slug, 'code' => strtoupper(substr(str_replace('-', '', $slug), -3))]);
     $rt = make_room_type($p, 'Garden Room');
     $u = make_unit($p, $rt, 'Garden 1');
     return [$p, $rt, $u];
@@ -81,7 +81,7 @@ function test_post_stay_email_has_unsubscribe_that_stops_it(): void
     http('POST', '/gg-stay/unsubscribe/' . $m[1], []);
     assert_true(val('SELECT unsubscribed_at FROM guests WHERE unsub_token = ?', [$m[1]]) !== null);
     // Same guest, another stay: no more thank-you email.
-    $b2 = make_booking($p, $rt, $u, gg_days(-9), gg_days(-3), 'checked_out');
+    $b2 = make_booking($p, $rt, $u, gg_days(-12), gg_days(-6), 'checked_out');
     q('UPDATE bookings SET guest_email = (SELECT guest_email FROM (SELECT guest_email FROM bookings WHERE id = ?) x) WHERE id = ?', [$b1, $b2]);
     guest_link((int)$p['id'], $b2);
     assert_eq(0, send_guest_messages());
