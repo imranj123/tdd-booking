@@ -10,7 +10,7 @@ function growth_settings_on(int $pid): bool
     return false;
 }
 
-const GROWTH_SETTING_FEATURES = ['review_requests', 'direct_perks'];
+const GROWTH_SETTING_FEATURES = ['review_requests', 'direct_perks', 'google_links'];
 
 /* ======================= Review requests (feature review_requests) ======================= */
 
@@ -69,6 +69,9 @@ function growth_setting_fields(int $pid): array
     if (feature_on('direct_perks', $pid)) {
         $f['direct_badge'] = ['label' => 'Badge text', 'maxlen' => 60, 'placeholder' => 'Book direct · best rate', 'help' => 'Shown at the top of your booking page. Leave empty for "Book direct · best rate" in the guest\'s language. Only promise a better price if it is true.'];
         $f['direct_perks'] = ['label' => 'Reasons to book direct', 'type' => 'textarea', 'rows' => 4, 'maxlen' => 400, 'placeholder' => "Free breakfast\nLate check-out when available\nNo booking fees", 'help' => 'One per line, up to four. Shown as written.'];
+    }
+    if (feature_on('google_links', $pid)) {
+        $f['google_listing'] = ['label' => 'Send my property to Google when it is ready', 'type' => 'checkbox'];
     }
     return $f;
 }
@@ -383,4 +386,53 @@ function send_gift_voucher(array $p, array $v): ?string
     queue_email($p, null, $to, 'gift_voucher', t('Your gift voucher for {property}', ['property' => $p['name']]), $html, ['reply_to' => property_contact_email($p)]);
     log_activity('voucher.sent', ['property_id' => (int)$p['id'], 'entity_type' => 'gift_voucher', 'entity_id' => (int)$v['id'], 'meta' => []]);
     return $to;
+}
+
+/* ======================= Google free booking links (feature google_links) ======================= */
+
+// Google shows free booking links only for prices sent by an approved connectivity partner. Isthoppu is not one yet, so this
+// prepares the parts we own: the hotel list feed (/google/hotels.xml), booking links that open with the guest's dates,
+// and a checklist per property. Nothing here claims a listing is live on Google.
+const GOOGLE_COUNTRIES = ['sri lanka' => 'LK', 'india' => 'IN', 'maldives' => 'MV'];
+
+/** What is still missing before a property can go in the feed: [problem, …]. */
+function google_listing_gaps(array $p): array
+{
+    $g = [];
+    if ($p['status'] !== 'active') $g[] = 'Your booking page is not live yet.';
+    if (trim((string)$p['address']) === '' || trim((string)$p['city']) === '') $g[] = 'Add your street address and town (Settings → Property details).';
+    if ($p['latitude'] === null || $p['longitude'] === null) $g[] = 'Add latitude and longitude (Settings → Property details).';
+    if (trim((string)$p['phone']) === '') $g[] = 'Add a phone number (Settings → Property details).';
+    if (!isset(GOOGLE_COUNTRIES[mb_strtolower(trim((string)$p['country']))])) $g[] = 'Your country is not supported yet.';
+    if ($p['type'] === 'attraction') $g[] = 'Google hotel listings are for places to stay, not attractions.';
+    return $g;
+}
+
+/** Properties in the feed: feature on, opted in, not a demo, nothing missing. */
+function google_feed_properties(): array
+{
+    return array_values(array_filter(rows("SELECT * FROM properties WHERE google_listing = 1 AND status = 'active' AND is_demo = 0 ORDER BY id"),
+        fn($p) => feature_on('google_links', (int)$p['id']) && !google_listing_gaps($p)));
+}
+
+/** Google Hotel List Feed XML (public data only: name, address, position, phone). */
+function google_hotel_list_xml(): string
+{
+    $e = fn($v) => htmlspecialchars(trim((string)$v), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+    $out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<listings xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"http://www.gstatic.com/localfeed/local_feed.xsd\">\n  <language>en</language>\n";
+    foreach (google_feed_properties() as $p) {
+        $out .= "  <listing>\n    <id>isthoppu-" . (int)$p['id'] . "</id>\n    <name>" . $e($p['name']) . "</name>\n    <address format=\"simple\">\n";
+        foreach (['addr1' => $p['address'], 'city' => $p['city'], 'province' => $p['district']] as $k => $v) if (trim((string)$v) !== '') $out .= "      <component name=\"$k\">" . $e($v) . "</component>\n";
+        $out .= "    </address>\n    <country>" . GOOGLE_COUNTRIES[mb_strtolower(trim((string)$p['country']))] . "</country>\n"
+            . "    <latitude>" . $e($p['latitude']) . "</latitude>\n    <longitude>" . $e($p['longitude']) . "</longitude>\n"
+            . "    <phone type=\"main\">" . $e($p['phone']) . "</phone>\n"
+            . "    <category>" . ($p['type'] === 'villa' ? 'vacation rental' : ($p['type'] === 'guesthouse' ? 'guest house' : 'hotel')) . "</category>\n  </listing>\n";
+    }
+    return $out . "</listings>\n";
+}
+
+/** The link Google (or anyone) can use to open the property with dates filled in. */
+function google_booking_link(array $p): string
+{
+    return guest_url($p, '/') . '?check_in=CHECKINDATE&check_out=CHECKOUTDATE&adults=NUMADULTS&utm_source=google&utm_medium=free_booking_link';
 }

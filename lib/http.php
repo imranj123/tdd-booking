@@ -221,6 +221,7 @@ function handle_request(): void
     }
 
     if ($path === '/robots.txt') throw new Halt(200, robots_txt(null), ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
+    if ($path === '/google/hotels.xml') throw new Halt(200, google_hotel_list_xml(), ['Content-Type' => 'application/xml; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
     if ($path === '/') {
         $u = current_user();
         redirect($u ? home_path_for($u) : '/login');

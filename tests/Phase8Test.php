@@ -370,3 +370,42 @@ function test_voucher_codes_stay_inside_their_property(): void
     $form = http('GET', '/dashboard/bookings/' . p8_booking($a, $rtA, $uA, p8_days(40), p8_days(41)))['body'];
     assert_true(!str_contains($form, '<option value="gift_voucher"'), 'not a hand-typed method');
 }
+
+/* ---------- Google hotel list feed ---------- */
+
+function test_google_feed_lists_only_ready_opted_in_properties(): void
+{
+    [$a] = p8_fixture('p8-ga', 'PGC');
+    [$b] = p8_fixture('p8-gb', 'PGD');
+    $ready = ['address' => '12 Lake Road', 'city' => 'Kandy', 'country' => 'Sri Lanka', 'latitude' => '7.2906', 'longitude' => '80.6337', 'phone' => '+94 81 222 3333', 'type' => 'villa', 'google_listing' => 1];
+    foreach ([$a, $b] as $x) update_where('properties', $ready, 'id = ?', [$x['id']]);
+    q("UPDATE properties SET name = 'Lake & Hill' WHERE id = ?", [$a['id']]);
+    q('UPDATE properties SET phone = NULL WHERE id = ?', [$b['id']]);
+    assert_true(!str_contains(http('GET', '/google/hotels.xml')['body'], 'isthoppu-' . $a['id'] . '<'), 'feature off');
+    save_feature('google_links', 'on', []);
+    $xml = http('GET', '/google/hotels.xml');
+    assert_status(200, $xml);
+    assert_contains('<id>isthoppu-' . $a['id'] . '</id>', $xml['body']);
+    assert_contains('Lake &amp; Hill', $xml['body']);
+    assert_contains('<country>LK</country>', $xml['body']);
+    assert_true(!str_contains($xml['body'], 'isthoppu-' . $b['id'] . '<'), 'missing phone');
+    assert_true(simplexml_load_string($xml['body']) !== false || !function_exists('simplexml_load_string'), 'valid XML');
+    q('UPDATE properties SET google_listing = 0 WHERE id = ?', [$a['id']]);
+    assert_true(!str_contains(http('GET', '/google/hotels.xml')['body'], 'isthoppu-' . $a['id'] . '<'), 'opted out');
+}
+
+function test_google_settings_show_gaps_and_save_opt_in_per_property(): void
+{
+    [$a] = p8_fixture('p8-gc', 'PGE');
+    [$b] = p8_fixture('p8-gd', 'PGF');
+    save_feature('google_links', 'on', []);
+    act_as(owner_of($a), $a);
+    $page = http('GET', '/dashboard/settings/growth')['body'];
+    assert_contains('not approved yet', $page);
+    assert_contains('Add latitude and longitude', $page);
+    http('POST', '/dashboard/settings/growth', ['google_listing' => '1']);
+    assert_eq(1, (int)val('SELECT google_listing FROM properties WHERE id = ?', [$a['id']]));
+    assert_eq(0, (int)val('SELECT google_listing FROM properties WHERE id = ?', [$b['id']]));
+    http('POST', '/dashboard/settings/growth', []);
+    assert_eq(0, (int)val('SELECT google_listing FROM properties WHERE id = ?', [$a['id']]), 'unticking saves 0');
+}

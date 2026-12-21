@@ -30,6 +30,7 @@ const FEATURES = [
     'experiences' => ['name' => 'Experiences and transfers', 'about' => 'Add-ons can be shown as Experiences or Transfers and carry a supplier contact; the add-on schedule shows the supplier with a ready email. Guests still pay the property; it settles with its suppliers.'],
     'payment_slips' => ['name' => 'Bank transfer slips', 'about' => 'Guests who chose bank transfer upload a photo or PDF of their slip on their booking page. Staff check their own bank and accept it (records the payment) or decline it. Files are private.'],
     'gift_vouchers' => ['name' => 'Gift vouchers', 'about' => 'Properties sell vouchers (they take the money themselves), email them with a code, and use them on bookings as a payment. Balance and expiry are tracked.'],
+    'google_links' => ['name' => 'Google booking links (preparation)', 'about' => 'Owners opt in and see what is missing; ready properties go in the hotel list feed at /google/hotels.xml. Free booking links appear on Google only after Isthoppu is approved as a connectivity partner.'],
     'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];
