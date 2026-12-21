@@ -26,6 +26,15 @@ function onboarding_steps(array $p): array
         'test' => $step('Make a test booking', 'Book a room on your own page, as a guest would. If it waits for approval, approve it under Bookings.',
             $n("SELECT COUNT(*) FROM bookings WHERE property_id = ? AND source = 'website' AND confirmed_at IS NOT NULL") > 0, '/' . $p['slug'], 'bookings.manage'),
     ];
+    // Each online gateway proves itself with one real payment on a test booking (test mode first; one small live payment before going live is fine too).
+    foreach (array_keys(checkout_gateways($p)) as $g) {
+        if (!empty(PAYMENT_GATEWAYS[$g]['manual'])) continue;
+        $paid = (int)val("SELECT COUNT(*) FROM payments pay JOIN bookings b ON b.id = pay.booking_id AND b.property_id = pay.property_id
+            WHERE pay.property_id = ? AND pay.provider = ? AND pay.status IN ('success', 'refunded') AND pay.applied = 1 AND b.is_test = 1", [$p['id'], $g]) > 0;
+        $name = PAYMENT_GATEWAYS[$g]['name'] ?? $g;
+        $out["pay_$g"] = $step("Test a $name payment", "Make a test booking on your page and pay with $name. Use its test mode, because live mode takes real money. Check that the booking shows as paid.",
+            $paid, '/' . $p['slug'], 'bookings.manage');
+    }
     foreach ($out as $k => $s) $out[$k]['skipped'] = !$s['done'] && $s['skip'] && in_array($k, $skipped, true);
     return $out;
 }

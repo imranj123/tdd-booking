@@ -166,3 +166,35 @@ function test_nightly_job_saves_booking_pace(): void
     assert_eq('ok', val("SELECT status FROM job_runs WHERE job = 'daily' ORDER BY id DESC LIMIT 1"));
     assert_eq(2, (int)val('SELECT COUNT(*) FROM booking_pace_daily WHERE property_id = ?', [$p['id']]));
 }
+
+function test_setup_guide_asks_for_one_paid_test_booking_per_online_gateway(): void
+{
+    $p = make_property(['slug' => 'gw-villa', 'status' => 'draft']);
+    $rt = make_room_type($p, 'Room');
+    $unit = make_unit($p, $rt, 'R1');
+    make_gateway($p, 'pay_at_property', [], [], 1, 'live');
+    $steps = fn() => onboarding_steps(row('SELECT * FROM properties WHERE id = ?', [$p['id']]));
+    assert_eq([], array_filter(array_keys($steps()), fn($k) => str_starts_with($k, 'pay_')), 'pay at property needs no payment test');
+    make_gateway($p, 'payhere', ['merchant_id' => PH_MERCHANT], ['merchant_secret' => PH_SECRET]);
+    assert_false($steps()['pay_payhere']['done']);
+    assert_contains('Test a PayHere payment', implode(',', onboarding_missing($steps())));
+    $pay = function (int $bid, string $status, int $applied = 1) use ($p) {
+        insert('payments', ['property_id' => $p['id'], 'booking_id' => $bid, 'provider' => 'payhere', 'provider_payment_id' => 'T' . random_token(4), 'amount' => '10.00', 'currency' => 'LKR',
+            'status' => $status, 'applied' => $applied, 'created_at' => now(), 'updated_at' => now()]);
+    };
+    $real = make_booking($p, $rt, $unit, p0_day(5), p0_day(6));
+    $test = make_booking($p, $rt, $unit, p0_day(8), p0_day(9));
+    q('UPDATE bookings SET is_test = 1 WHERE id = ?', [$test]);
+    $pay($real, 'success');
+    $pay($test, 'failed');
+    $pay($test, 'success', 0);
+    assert_false($steps()['pay_payhere']['done'], 'needs an applied success on a test booking');
+    $other = make_property();
+    $ob = make_booking($other, make_room_type($other), make_unit($other, make_room_type($other)), p0_day(5), p0_day(6));
+    q('UPDATE bookings SET is_test = 1 WHERE id = ?', [$ob]);
+    insert('payments', ['property_id' => $other['id'], 'booking_id' => $ob, 'provider' => 'payhere', 'provider_payment_id' => 'OTHER', 'amount' => '10.00', 'currency' => 'LKR', 'status' => 'success', 'applied' => 1, 'created_at' => now(), 'updated_at' => now()]);
+    assert_false($steps()['pay_payhere']['done'], 'another property\'s payment doesn\'t count');
+    $pay($test, 'success');
+    assert_true($steps()['pay_payhere']['done']);
+    assert_false(skip_onboarding_step(row('SELECT * FROM properties WHERE id = ?', [$p['id']]), 'pay_payhere', true, 1), 'it can\'t be skipped');
+}

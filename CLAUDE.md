@@ -173,6 +173,7 @@ Theme for every screen, including the future guest booking pages:
   `generate_statement`; later booking changes take agreed credits into account. A disputed amount is not chased while the dispute is open.
 - Setup guide: `lib/onboarding.php`, feature `setup_guide`, `/dashboard/setup`. Steps are worked out from real data and link to the normal screens. A draft property's
   team can open `/{slug}` as a private preview (`property_preview`); bookings made there have `is_test = 1`: never billed, cancelled by `go_live()`.
+  Each enabled online gateway adds a required step `pay_{provider}`: one applied, successful payment on a test booking. This is how a property's own gateway gets tested.
 - Demo: `lib/demo.php`, `/admin/demo`, public `/demo` (off until switched on). `properties.is_demo` = no online gateways, emails, search, totals or statements;
   `users.is_demo` = view-only (POSTs are refused in the router) and limited to demo properties. `reset_demo_property()` refuses any property that isn't a demo.
   New platform-wide totals, emails or payment code must leave out `is_demo`.

@@ -30,7 +30,7 @@ page_head('Setup guide', $p['status'] === 'draft' ? 'Work down the list. Your bo
       <div><b><?= h($s['label']) ?></b><?= $s['required'] ? '' : ' <span class="muted small">(optional)</span>' ?><span class="sr-only"><?= $s['done'] ? ' (done)' : ($s['skipped'] ? ' (not needed)' : ' (to do)') ?></span><br>
         <small class="muted"><?= $s['skipped'] ? 'You said you don\'t need this.' : h($s['help']) ?></small></div>
       <div class="setup-do"><?php if ($s['skipped']): ?><?= $btn('unskip', $k, 'I need this') ?>
-        <?php elseif (can($s['perm'])): ?><?php if (!$s['done'] && $s['skip']): ?><?= $btn('skip', $k, 'Not needed') ?> <?php endif; ?><a class="btn sm<?= $s['done'] ? ' ghost' : ' pri' ?>" href="<?= h($s['href']) ?>"<?= $k === 'test' ? ' target="_blank" rel="noopener"' : '' ?>><?= $k === 'test' ? 'Open preview ↗' : ($s['done'] ? 'Change' : 'Open') ?></a><?php endif; ?></div></li>
+        <?php elseif (can($s['perm'])): ?><?php if (!$s['done'] && $s['skip']): ?><?= $btn('skip', $k, 'Not needed') ?> <?php endif; ?><a class="btn sm<?= $s['done'] ? ' ghost' : ' pri' ?>" href="<?= h($s['href']) ?>"<?= ($k === 'test' || str_starts_with($k, 'pay_')) ? ' target="_blank" rel="noopener"' : '' ?>><?= ($k === 'test' || str_starts_with($k, 'pay_')) ? 'Open preview ↗' : ($s['done'] ? 'Change' : 'Open') ?></a><?php endif; ?></div></li>
   <?php endforeach; ?>
   </ul>
 </section>
