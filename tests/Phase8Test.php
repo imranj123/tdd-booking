@@ -11,6 +11,14 @@ function p8_fixture(string $slug, string $code): array
     return [$p, $rt, $u];
 }
 
+/** make_booking plus the guest link token the public pages need. */
+function p8_booking(array $p, int $rt, int $u, string $in, string $out, string $status = 'confirmed'): int
+{
+    $id = p8_booking($p, $rt, $u, $in, $out, $status);
+    q('UPDATE bookings SET manage_token = ? WHERE id = ?', [random_token(24), $id]);
+    return $id;
+}
+
 function p8_days(int $n): string { return date('Y-m-d', strtotime("+$n days")); }
 
 /* ---------- review requests ---------- */
@@ -18,7 +26,7 @@ function p8_days(int $n): string { return date('Y-m-d', strtotime("+$n days")); 
 function test_review_link_only_when_feature_on_and_link_saved(): void
 {
     [$p, $rt, $u] = p8_fixture('p8-rev', 'PRV');
-    $bid = make_booking($p, $rt, $u, p8_days(-4), p8_days(-1), 'checked_out');
+    $bid = p8_booking($p, $rt, $u, p8_days(-4), p8_days(-1), 'checked_out');
     $b = row('SELECT * FROM bookings WHERE id = ?', [$bid]);
     $p = row('SELECT * FROM properties WHERE id = ?', [$p['id']]);
     assert_true(!review_can_ask($p, $b), 'feature off');
@@ -45,13 +53,13 @@ function test_review_not_offered_before_the_stay_or_for_ota_and_test_bookings():
     save_feature('review_requests', 'on', []);
     q('UPDATE properties SET review_url = ? WHERE id = ?', ['https://g.page/r/abc/review', $p['id']]);
     $p = row('SELECT * FROM properties WHERE id = ?', [$p['id']]);
-    $future = row('SELECT * FROM bookings WHERE id = ?', [make_booking($p, $rt, $u, p8_days(3), p8_days(5))]);
+    $future = row('SELECT * FROM bookings WHERE id = ?', [p8_booking($p, $rt, $u, p8_days(3), p8_days(5))]);
     assert_true(!review_can_ask($p, $future), 'stay not over');
     assert_status(404, http('GET', '/p8-rev2/thanks/' . $future['manage_token']));
-    $ota = make_booking($p, $rt, $u, p8_days(-6), p8_days(-5), 'checked_out');
+    $ota = p8_booking($p, $rt, $u, p8_days(-6), p8_days(-5), 'checked_out');
     q("UPDATE bookings SET source = 'ota' WHERE id = ?", [$ota]);
     assert_true(!review_can_ask($p, row('SELECT * FROM bookings WHERE id = ?', [$ota])), 'OTA');
-    $test = make_booking($p, $rt, $u, p8_days(-8), p8_days(-7), 'checked_out');
+    $test = p8_booking($p, $rt, $u, p8_days(-8), p8_days(-7), 'checked_out');
     q('UPDATE bookings SET is_test = 1 WHERE id = ?', [$test]);
     assert_true(!review_can_ask($p, row('SELECT * FROM bookings WHERE id = ?', [$test])), 'test booking');
 }
@@ -63,7 +71,7 @@ function test_after_stay_email_carries_the_review_button(): void
     save_feature('review_requests', 'on', []);
     q('UPDATE properties SET review_url = ? WHERE id = ?', ['https://g.page/r/xyz/review', $p['id']]);
     q('INSERT INTO guest_message_settings (property_id, kind, is_enabled, days, updated_at) VALUES (?, ?, 1, 1, ?)', [$p['id'], 'post_stay', now()]);
-    $bid = make_booking($p, $rt, $u, p8_days(-5), p8_days(-2), 'checked_out');
+    $bid = p8_booking($p, $rt, $u, p8_days(-5), p8_days(-2), 'checked_out');
     send_guest_messages();
     $html = (string)val("SELECT html FROM email_log WHERE template = 'guest_post_stay' AND booking_id = ?", [$bid]);
     assert_contains('Leave a review', $html);
@@ -153,4 +161,35 @@ function test_returning_kind_offered_only_while_feature_on(): void
     assert_true(!str_contains(http('GET', '/dashboard/promotions/new')['body'], 'Returning guest'), 'hidden while off');
     save_feature('returning_guests', 'selected', [(int)$a['id']]);
     assert_contains('Returning guest', http('GET', '/dashboard/promotions/new')['body']);
+}
+
+/* ---------- price suggestions ---------- */
+
+function test_price_suggestions_raise_when_full_lower_when_empty_and_never_change_rates(): void
+{
+    [$p, $rt, $u] = p8_fixture('p8-ps', 'PPS');
+    $p = row('SELECT * FROM properties WHERE id = ?', [$p['id']]);
+    $today = property_today($p);
+    $base = val('SELECT base_rate FROM room_types WHERE id = ?', [$rt]);
+    // One unit: book all of week 1, nothing in week 2.
+    make_booking($p, $rt, $u, $today, add_days($today, 7));
+    $rows = price_suggestions($p, $today);
+    assert_eq('raise', $rows[0]['action'], 'full week');
+    assert_eq('lower', $rows[1]['action'], 'empty week soon');
+    assert_eq(null, $rows[5]['action'], 'empty week far away');
+    assert_eq($base, val('SELECT base_rate FROM room_types WHERE id = ?', [$rt]), 'rates unchanged');
+    assert_eq(0, (int)val('SELECT COUNT(*) FROM rate_seasons WHERE property_id = ?', [$p['id']]), 'no seasons made');
+}
+
+function test_price_suggestions_page_is_per_property_and_behind_flag(): void
+{
+    [$a, $rtA] = p8_fixture('p8-psa', 'PSA');
+    [$b] = p8_fixture('p8-psb', 'PSB');
+    q("UPDATE room_types SET name = 'Secret B Suite' WHERE property_id = ?", [$b['id']]);
+    act_as(owner_of($a), $a);
+    assert_status(404, http('GET', '/dashboard/rates/suggestions'));
+    save_feature('price_suggestions', 'on', []);
+    $body = http('GET', '/dashboard/rates/suggestions')['body'];
+    assert_contains('Garden Room', $body);
+    assert_true(!str_contains($body, 'Secret B Suite'), 'no other property');
 }

@@ -114,3 +114,53 @@ function is_returning_guest(int $pid, string $email, string $today): bool
     return (bool)val("SELECT 1 FROM bookings WHERE property_id = ? AND guest_email = ? AND is_test = 0 AND source <> 'ota'
         AND status IN ('checked_out', 'confirmed', 'checked_in') AND check_out <= ? LIMIT 1", [$pid, $email, $today]);
 }
+
+/* ======================= Price suggestions (feature price_suggestions) ======================= */
+
+const SUGGEST_WEEKS = 8;
+const SUGGEST_HIGH = 0.8;   // this full or more, close to the date → suggest raising
+const SUGGEST_LOW = 0.25;   // this empty, close to the date → suggest a lower price or last-minute deal
+
+/**
+ * Suggestions only: nothing here changes a rate. For each active room type (not whole-property types), the next SUGGEST_WEEKS
+ * weeks from $today: nights taken (bookings, live holds, OTA blocks) out of nights that can be sold (owner blocks and maintenance
+ * left out). Returns rows [room_type, from, to, sold, sellable, occupancy, avg_rate, action (raise|lower|null), suggested_rate].
+ */
+function price_suggestions(array $p, string $today): array
+{
+    $pid = (int)$p['id'];
+    $out = [];
+    $to = add_days($today, SUGGEST_WEEKS * 7);
+    foreach (rows('SELECT * FROM room_types WHERE property_id = ? AND is_active = 1 AND includes_all_rooms = 0 ORDER BY sort_order, id', [$pid]) as $rt) {
+        $units = (int)val("SELECT COUNT(*) FROM units WHERE property_id = ? AND room_type_id = ? AND status = 'active'", [$pid, $rt['id']]);
+        if ($units === 0) continue;
+        $taken = [];
+        $closed = [];
+        foreach (rows("SELECT ab.date, ab.reason, ab.hold_expires_at FROM availability_blocks ab JOIN units u ON u.property_id = ab.property_id AND u.id = ab.unit_id
+            WHERE ab.property_id = ? AND u.room_type_id = ? AND u.status = 'active' AND ab.date >= ? AND ab.date < ?", [$pid, $rt['id'], $today, $to]) as $r) {
+            if (in_array($r['reason'], ['owner_block', 'maintenance'], true)) $closed[$r['date']] = ($closed[$r['date']] ?? 0) + 1;
+            elseif ($r['reason'] !== 'booking_hold' || ($r['hold_expires_at'] && $r['hold_expires_at'] > now())) $taken[$r['date']] = ($taken[$r['date']] ?? 0) + 1;
+        }
+        $plan = rate_plan($p, $rt, $today, $to);
+        for ($w = 0; $w < SUGGEST_WEEKS; $w++) {
+            $from = add_days($today, $w * 7);
+            $sold = $sellable = 0;
+            $rates = [];
+            foreach (date_range($from, add_days($from, 7)) as $d) {
+                $sold += $taken[$d] ?? 0;
+                $sellable += max(0, $units - ($closed[$d] ?? 0));
+                $rates[] = to_cents($plan[$d]['rate']);
+            }
+            if ($sellable === 0) continue;
+            $occ = min(1, $sold / $sellable);
+            $avg = (int)round(array_sum($rates) / count($rates));
+            $action = null;
+            if ($occ >= SUGGEST_HIGH && $w < 4) $action = 'raise';
+            elseif ($occ <= SUGGEST_LOW && $w < 2) $action = 'lower';
+            $sug = $action === 'raise' ? (int)round($avg * 1.1) : ($action === 'lower' ? (int)round($avg * 0.9) : null);
+            $out[] = ['room_type' => $rt, 'from' => $from, 'to' => add_days($from, 6), 'sold' => $sold, 'sellable' => $sellable, 'occupancy' => $occ,
+                'avg_rate' => from_cents($avg), 'action' => $action, 'suggested_rate' => $sug === null ? null : from_cents($sug)];
+        }
+    }
+    return $out;
+}

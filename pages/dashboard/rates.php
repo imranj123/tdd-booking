@@ -47,7 +47,7 @@ $plan = $pvType ? rate_plan($p, $pvType, $monthStart, $monthEnd) : [];
 
 layout_start('Rates', ['zone' => 'dashboard']);
 page_head('Rates', 'Base rates apply on nights no season covers. A season sets the rate and minimum stay for its dates.',
-    $edit ? '<a class="btn pri" href="/dashboard/rates/seasons/new">Add season</a>' : '');
+    ($edit ? '<a class="btn pri" href="/dashboard/rates/seasons/new">Add season</a>' : '') . (feature_on('price_suggestions', tenant_id()) && can('reports.view') ? ' <a class="btn" href="/dashboard/rates/suggestions">Price suggestions</a>' : ''));
 ?>
 <div class="grid-main">
 <section class="card">

@@ -106,6 +106,7 @@ function routes(): array
         ['GET|POST', '/dashboard/rooms/gallery', 'dashboard', 'dashboard/gallery', ['post_perm' => 'inventory.edit']],
         ['GET|POST', '/dashboard/rooms/{id}', 'dashboard', 'dashboard/room_form', ['post_perm' => 'inventory.edit']],
         ['GET|POST', '/dashboard/rates', 'dashboard', 'dashboard/rates', ['post_perm' => 'inventory.edit']],
+        ['GET', '/dashboard/rates/suggestions', 'dashboard', 'dashboard/price_suggestions', ['perm' => 'reports.view', 'feature' => 'price_suggestions']],
         ['GET|POST', '/dashboard/rates/seasons/new', 'dashboard', 'dashboard/season_form', ['perm' => 'inventory.edit']],
         ['GET|POST', '/dashboard/rates/seasons/{id}', 'dashboard', 'dashboard/season_form', ['perm' => 'inventory.edit']],
         ['GET', '/dashboard/promotions', 'dashboard', 'dashboard/promotions'],
