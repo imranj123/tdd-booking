@@ -141,6 +141,7 @@ function create_hold(array $property, array $search, array $selection, array $gu
             insert('promotion_uses', ['property_id' => $pid, 'promotion_id' => $d['id'], 'booking_id' => $bookingId, 'email' => mb_strtolower($guest['email'] ?? ''),
                 'discount' => $d['amount'], 'status' => 'held', 'created_at' => now()]);
         }
+        guest_link($pid, $bookingId);
         $pdo->commit();
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();

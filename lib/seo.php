@@ -128,7 +128,7 @@ function sitemap_xml(array $p): string
     return $x . '</urlset>' . "\n";
 }
 
-const NOINDEX_PATHS = ['/details', '/extras', '/review/', '/payment/', '/manage/', '/status/', '/cancel/'];
+const NOINDEX_PATHS = ['/details', '/extras', '/review/', '/payment/', '/manage/', '/status/', '/cancel/', '/quote/', '/unsubscribe/', '/enquiry'];
 
 // robots.txt for a custom domain ($p) or the platform host (null).
 function robots_txt(?array $p): string

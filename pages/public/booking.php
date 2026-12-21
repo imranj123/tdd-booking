@@ -40,6 +40,27 @@ $contact = function () use ($p, $wa, $T): void { ?>
   </div>
 <?php };
 
+$enquiryForm = function () use ($p, $pid, $url, $T): void {
+    if (!feature_on('enquiries', $pid) || !empty($p['is_demo'])) return;
+    $old = $_SESSION['enquiry_form'] ?? ['v' => [], 'e' => []];
+    unset($_SESSION['enquiry_form']);
+    $v = $old['v'] + ['adults' => '2', 'children' => '0'];
+    $e = array_map('t', $old['e']); ?>
+  <form method="post" action="<?= h($url('/enquiry')) ?>" class="form enquiry-form" novalidate><?= csrf_field() ?>
+    <h3><?= $T('Send us a question') ?></h3>
+    <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <div class="grid-2"><?= field('name', ['label' => t('Full name'), 'required' => true, 'maxlen' => 150, 'id' => 'eq_name'], $v['name'] ?? '', $e['name'] ?? null) ?>
+      <?= field('email', ['label' => t('Email'), 'type' => 'email', 'required' => true, 'maxlen' => 190, 'id' => 'eq_email'], $v['email'] ?? '', $e['email'] ?? null) ?>
+      <?= field('check_in', ['label' => t('Check-in'), 'type' => 'date', 'id' => 'eq_in'], $v['check_in'] ?? '', $e['check_in'] ?? null) ?>
+      <?= field('check_out', ['label' => t('Check-out'), 'type' => 'date', 'id' => 'eq_out'], $v['check_out'] ?? '', $e['check_out'] ?? null) ?>
+      <?= field('adults', ['label' => t('Adults'), 'type' => 'int', 'id' => 'eq_ad'], $v['adults'], $e['adults'] ?? null) ?>
+      <?= field('children', ['label' => t('Children'), 'type' => 'int', 'id' => 'eq_ch'], $v['children'], $e['children'] ?? null) ?></div>
+    <?= field('phone', ['label' => t('Phone (WhatsApp if you have it)'), 'type' => 'tel', 'maxlen' => 40, 'id' => 'eq_phone'], $v['phone'] ?? '', $e['phone'] ?? null) ?>
+    <?= field('message', ['label' => t('Your question'), 'type' => 'textarea', 'rows' => 4, 'required' => true, 'maxlen' => 2000, 'id' => 'eq_msg'], $v['message'] ?? '', $e['message'] ?? null) ?>
+    <button class="btn accent" type="submit"><?= $T('Send') ?></button>
+  </form>
+<?php };
+
 $searchForm = function (array $v, array $errors = [], bool $compact = false) use ($url, $p, $T): void {
     $today = property_today($p); ?>
   <form method="get" action="<?= h($url()) ?>" class="search-bar<?= $compact ? ' compact' : '' ?>" role="search" aria-label="<?= $T('Check availability') ?>">
@@ -202,7 +223,7 @@ if ($sub === 'details') {
     $errors = [];
     if (is_post()) {
         check_csrf();
-        $v = array_map(fn($x) => is_string($x) ? trim($x) : '', array_intersect_key($_POST, array_flip(['name', 'email', 'dial', 'phone', 'country', 'special_requests', 'accept'])));
+        $v = array_map(fn($x) => is_string($x) ? trim($x) : '', array_intersect_key($_POST, array_flip(['name', 'email', 'dial', 'phone', 'country', 'special_requests', 'accept', 'remind'])));
         if (mb_strlen($v['name'] ?? '') < 2 || mb_strlen($v['name']) > 150) $errors['name'] = t('Enter your full name.');
         if (!filter_var($v['email'] ?? '', FILTER_VALIDATE_EMAIL) || mb_strlen($v['email']) > 190) $errors['email'] = t('Enter a valid email address. Your confirmation goes here.');
         $dial = preg_replace('/\D/', '', $v['dial'] ?? '');
@@ -216,6 +237,7 @@ if ($sub === 'details') {
             try {
                 $b = create_hold($p, $search, $sel, !empty($p['is_demo']) ? demo_guest() : ['name' => $v['name'], 'email' => mb_strtolower($v['email']), 'phone' => '+' . $dial . ' ' . ltrim($num, '0'),
                     'country' => $v['country'], 'special_requests' => ($v['special_requests'] ?? '') ?: null], 'website', ['addons' => $x['addons'], 'beds' => $x['beds'], 'visitor' => client_ip(), 'is_test' => $p['status'] === 'draft']);
+                if (($v['remind'] ?? '') === '1' && feature_on('checkout_recovery', $pid)) q('UPDATE bookings SET recovery_consent = 1 WHERE id = ? AND property_id = ?', [$b['id'], $pid]);
                 redirect($url('/review/' . $b['manage_token']));
             } catch (HoldConflict $e) {
                 flash(t($e->getMessage()), 'err');
@@ -250,6 +272,7 @@ if ($sub === 'details') {
       <?php endif; ?>
       <div class="field check<?= isset($errors['accept']) ? ' has-error' : '' ?>"><label><input type="checkbox" name="accept" value="1"<?= ($v['accept'] ?? '') === '1' ? ' checked' : '' ?>> <?= $T('I accept the terms and the cancellation policy') ?></label>
         <?php if (isset($errors['accept'])): ?><small class="error"><?= h($errors['accept']) ?></small><?php endif; ?></div>
+      <?php if (feature_on('checkout_recovery', $pid) && empty($p['is_demo'])): ?><div class="field check"><label><input type="checkbox" name="remind" value="1"<?= ($v['remind'] ?? '') === '1' ? ' checked' : '' ?>> <?= $T('If I don\'t finish, email me once with a link back to this stay.') ?></label></div><?php endif; ?>
       <div class="form-actions"><button class="btn accent lg" type="submit"><?= $T('Continue to review') ?></button></div>
       <p class="muted small"><?= $T('We hold your rooms for {n} minutes once you continue.', ['n' => HOLD_MINUTES]) ?></p>
     </form>
@@ -260,6 +283,73 @@ if ($sub === 'details') {
       <p><a href="<?= h($url('', $sq($search))) ?>"><?= $T('Change rooms') ?></a> · <a href="<?= h($back) ?>"><?= $T('Change extras') ?></a></p>
     </aside>
   </div>
+<?php
+    $foot();
+    return;
+}
+
+/* ======================= Enquiries, quotes, unsubscribe ======================= */
+
+if ($sub === 'enquiry') {
+    if (!is_post() || !feature_on('enquiries', $pid) || !empty($p['is_demo'])) abort(404);
+    check_csrf();
+    [$id, $errors] = create_enquiry($p, $_POST, client_ip());
+    if ($errors) {
+        $_SESSION['enquiry_form'] = ['v' => array_map(fn($x) => is_string($x) ? mb_substr($x, 0, 2000) : '', array_intersect_key($_POST, array_flip(['name', 'email', 'phone', 'check_in', 'check_out', 'adults', 'children', 'message']))), 'e' => $errors];
+        flash(t('Please check the highlighted fields.'), 'err');
+    } else flash(t('Thank you. We will reply by email soon.'));
+    redirect($url() . '#enquiry');
+}
+
+if (preg_match('#^quote/([a-f0-9]{48})$#', $sub, $mm)) {
+    $qt = row('SELECT * FROM quotes WHERE token = ? AND property_id = ?', [$mm[1], $pid]);
+    if (!$qt || !feature_on('enquiries', $pid)) abort(404);
+    if (is_post()) {
+        check_csrf();
+        if (post('accept') !== '1') flash(t('Please accept the terms and cancellation policy.'), 'err');
+        else {
+            try {
+                $b = accept_quote($p, $qt);
+                redirect($url('/review/' . $b['manage_token']));
+            } catch (HoldConflict $e) { flash(t($e->getMessage()) . ' ' . t('Please contact us.'), 'err'); }
+        }
+        redirect($url('/quote/' . $qt['token']));
+    }
+    $open = quote_is_open($qt) || ($qt['status'] === 'accepted' && $qt['expires_at'] > now());
+    $head(t('Your quote'), ['noindex' => true]); ?>
+  <div class="g-grid"><section class="card g-main">
+    <h1 class="g-title"><?= $T('Your quote') ?></h1>
+    <p class="stay-dates"><b><?= h(ldate($qt['check_in'], true)) ?></b> → <b><?= h(ldate($qt['check_out'], true)) ?></b><br><span class="muted"><?= h(tn((int)$qt['adults'], '{n} adult', '{n} adults') . ($qt['children'] ? ' · ' . tn((int)$qt['children'], '{n} child', '{n} children') : '')) ?> · <?= h(quote_rooms_text($pid, $qt)) ?></span></p>
+    <p class="total"><b><?= h(money($qt['total'], $qt['currency'])) ?></b> <small><?= $T('in total') ?></small></p>
+    <?php if ($qt['note']): ?><p><?= nl2br(h($qt['note'])) ?></p><?php endif; ?>
+    <?php if ($open): ?>
+      <p class="muted small"><?= $T('This price is valid until {date}. The rooms are not reserved until you book, so availability is checked when you continue.', ['date' => ldate(substr($qt['expires_at'], 0, 10), true)]) ?></p>
+      <form method="post" action="<?= h($url('/quote/' . $qt['token'])) ?>" class="form"><?= csrf_field() ?>
+        <?php if ($pT['cancellation_policy']): ?><details class="policy"><summary><?= $T('Cancellation policy') ?></summary><p><?= nl2br(h($pT['cancellation_policy'])) ?></p></details><?php endif; ?>
+        <div class="field check"><label><input type="checkbox" name="accept" value="1"> <?= $T('I accept the terms and the cancellation policy') ?></label></div>
+        <button class="btn accent lg" type="submit"><?= $T('Book at this price') ?></button></form>
+    <?php else: ?><div class="flash info"><?= $T('This quote has ended. Please contact us for a new one.') ?></div><?php $contact(); ?><?php endif; ?>
+  </section></div>
+<?php
+    $foot();
+    return;
+}
+
+if (preg_match('#^unsubscribe/([a-f0-9]{48})$#', $sub, $mm)) {
+    $g = row('SELECT * FROM guests WHERE unsub_token = ? AND property_id = ?', [$mm[1], $pid]);
+    if (!$g) abort(404);
+    if (is_post()) {
+        check_csrf();
+        q('UPDATE guests SET unsubscribed_at = COALESCE(unsubscribed_at, ?) WHERE id = ? AND property_id = ?', [now(), $g['id'], $pid]);
+        flash(t('Done. You won\'t get these emails from us any more.'));
+        redirect($url('/unsubscribe/' . $g['unsub_token']));
+    }
+    $head(t('Email preferences'), ['noindex' => true]); ?>
+  <section class="card narrow"><h1 class="g-title"><?= $T('Email preferences') ?></h1>
+    <?php if ($g['unsubscribed_at']): ?><p><?= $T('You won\'t get thank-you emails from us any more. Emails about your bookings still come.') ?></p>
+    <?php else: ?><p><?= $T('Stop thank-you emails after your stays? Emails about your bookings will still come.') ?></p>
+      <form method="post" action="<?= h($url('/unsubscribe/' . $g['unsub_token'])) ?>"><?= csrf_field() ?><button class="btn accent" type="submit"><?= $T('Stop these emails') ?></button></form><?php endif; ?>
+  </section>
 <?php
     $foot();
     return;
@@ -565,7 +655,7 @@ if (!$hasSearch) {
   </section>
 
   <section class="card reviews-ph"><h2><?= $T('Guest reviews') ?></h2><p class="muted"><?= $T('Reviews from our guests will appear here soon.') ?></p></section>
-  <section class="card"><h2><?= $T('Questions?') ?></h2><?php $contact(); ?></section>
+  <section class="card" id="enquiry"><h2><?= $T('Questions?') ?></h2><?php $contact(); ?><?php $enquiryForm(); ?></section>
 <?php
     $foot();
     return;

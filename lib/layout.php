@@ -41,8 +41,11 @@ function dashboard_nav(): array
     $money = can('reports.view') ? [['/dashboard/reports', 'Reports', 'activity'], ['/dashboard/billing', BRAND . ' billing', 'card']] : [];
     if (can('bookings.override') && feature_on('payment_checks', tenant_id())) array_unshift($money, ['/dashboard/payment-checks', 'Payment checks', 'card']);
     $setup = current_property()['status'] === 'draft' && can('settings.edit') && feature_on('setup_guide', tenant_id()) ? [['/dashboard/setup', 'Setup guide', 'settings']] : [];
+    $guestNav = [];
+    if (can('bookings.manage') && feature_on('guest_crm', tenant_id())) $guestNav[] = ['/dashboard/guests', 'Guests', 'users'];
+    if (can('bookings.manage') && feature_on('enquiries', tenant_id())) $guestNav[] = ['/dashboard/enquiries', 'Enquiries', 'list'];
     return [
-        'Workspace' => [['/dashboard', 'Overview', 'home'], ...$setup, ['/dashboard/bookings', 'Bookings', 'list'], ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
+        'Workspace' => [['/dashboard', 'Overview', 'home'], ...$setup, ['/dashboard/bookings', 'Bookings', 'list'], ...$guestNav, ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
         'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag'], ['/dashboard/promotions', 'Promotions', 'tag'], ['/dashboard/addons', 'Add-ons', 'card']], $money),
         'Account' => $account,
     ];
@@ -69,7 +72,7 @@ function layout_start(string $title, array $o = []): void
 <?= $o['head'] ?? '' ?>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=11">
+<link rel="stylesheet" href="/assets/app.css?v=12">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
 <script src="/assets/app.js?v=5" defer></script>
 </head>
@@ -172,6 +175,7 @@ function settings_tabs(string $active): void
     }
     if (can('payments.edit')) $tabs['/dashboard/settings/payments'] = 'Payments';
     if (can('settings.edit')) { $tabs['/dashboard/settings/website'] = 'Website & SEO'; $tabs['/dashboard/settings/translations'] = 'Translations'; $tabs['/dashboard/settings/widget'] = 'Website widget'; }
+    if (can('settings.edit') && feature_on('guest_messages', tenant_id())) $tabs['/dashboard/settings/messages'] = 'Guest emails';
     echo '<nav class="tabs" aria-label="Settings">';
     foreach ($tabs as $href => $label) echo '<a href="' . h($href) . '"' . ($href === $active ? ' class="on" aria-current="page"' : '') . '>' . h($label) . '</a>';
     echo '</nav>';

@@ -41,6 +41,7 @@ require __DIR__ . '/billing.php';
 require __DIR__ . '/disputes.php';
 require __DIR__ . '/reconcile.php';
 require __DIR__ . '/onboarding.php';
+require __DIR__ . '/guests.php';
 require __DIR__ . '/seo.php';
 require __DIR__ . '/ical.php';
 require __DIR__ . '/health.php';

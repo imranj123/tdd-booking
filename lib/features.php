@@ -9,6 +9,10 @@ const FEATURES = [
     'setup_guide' => ['name' => 'Setup guide', 'about' => 'New properties get a step by step guide, a private preview of their booking page for a test booking, and a "ready to go live" button.'],
     'payment_checks' => ['name' => 'Payment checks for owners', 'about' => 'Owners and managers see payments that need attention: not confirmed, wrong amount, chargebacks, cancelled with money kept.'],
     'commission_disputes' => ['name' => 'Commission disputes', 'about' => 'Owners and managers can question a line on a statement. An agreed credit goes on the next statement.'],
+    'guest_messages' => ['name' => 'Automatic guest emails', 'about' => 'Before-arrival, balance and after-stay emails, each switched on by the property under Settings → Guest emails.'],
+    'guest_crm' => ['name' => 'Guest records', 'about' => 'A Guests page: each guest\'s stays, spend and private team notes.'],
+    'enquiries' => ['name' => 'Enquiries and quotes', 'about' => 'A question form on the booking page, and quotes guests can book at the agreed price.'],
+    'checkout_recovery' => ['name' => 'Unfinished booking email', 'about' => 'Guests who tick the box get one email with a link back if they leave before paying.'],
     'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];

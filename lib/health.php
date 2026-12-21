@@ -41,6 +41,8 @@ function run_frequent_jobs(): string
         $a = $step('requests', fn() => expire_approvals(), ['expired' => 0, 'reminded' => 0]);
         $sent = $step('emails', fn() => retry_email_queue());
         $step('exchange rates', fn() => refresh_exchange_rates_if_stale());
+        $step('guest emails', fn() => send_guest_messages());
+        $step('checkout recovery', fn() => send_checkout_recoveries());
         return "Expired holds: {$r['rows']} nights, {$r['bookings']} bookings; requests expired: {$a['expired']}, reminded: {$a['reminded']}; payments recovered: $pay; emails sent: $sent";
     });
 }

@@ -160,7 +160,7 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
   <section class="card">
     <h2>Guest &amp; stay</h2>
     <dl class="facts">
-      <div><dt>Guest</dt><dd><?= h($b['guest_name']) ?><br><a href="mailto:<?= h($b['guest_email']) ?>"><?= h($b['guest_email']) ?></a><br><?= h($b['guest_phone']) ?><?= $b['guest_country'] ? '<br>' . h($b['guest_country']) : '' ?></dd></div>
+      <div><dt>Guest</dt><dd><?= $b['guest_id'] && feature_on('guest_crm', $pid) ? '<a href="/dashboard/guests/' . (int)$b['guest_id'] . '">' . h($b['guest_name']) . '</a>' : h($b['guest_name']) ?><br><a href="mailto:<?= h($b['guest_email']) ?>"><?= h($b['guest_email']) ?></a><br><?= h($b['guest_phone']) ?><?= $b['guest_country'] ? '<br>' . h($b['guest_country']) : '' ?></dd></div>
       <div><dt>Stay</dt><dd><?= h(nice_date($b['check_in'])) ?> → <?= h(nice_date($b['check_out'])) ?><br><?= (int)$b['nights'] ?> nights · <?= (int)$b['adults'] ?> adults<?= $b['children'] ? ', ' . (int)$b['children'] . ' children' : '' ?></dd></div>
       <div><dt>Source</dt><dd><?= h(booking_source_label($b)) ?><?= $b['payment_method'] ? ' · ' . h(PAYMENT_GATEWAYS[$b['payment_method']]['name'] ?? MANUAL_PAYMENT_METHODS[$b['payment_method']] ?? $b['payment_method']) : '' ?></dd></div>
       <div><dt>Booked</dt><dd><?= h(nice_datetime($b['created_at'])) ?><?= $b['confirmed_at'] ? '<br><small class="muted">confirmed ' . h(nice_datetime($b['confirmed_at'])) . '</small>' : '' ?></dd></div>

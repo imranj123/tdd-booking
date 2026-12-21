@@ -188,3 +188,9 @@ Theme for every screen, including the future guest booking pages:
 
 ## Not built yet
 Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA channel-manager APIs (only iCal).
+
+## Guest growth (Phase 4)
+- `lib/guests.php`. Guest records: `guests` (one per property + lowercased email; the same person at two properties = two records), `bookings.guest_id` set by `guest_link()` in `create_hold`. Screens behind `guest_crm`; notes in `guest_notes`.
+- Guest emails (`guest_messages`): before arrival, balance, after stay; each switched on per property at Settings → Guest emails. `send_guest_messages()` (5-minute job) writes the text at sending time, claims each (booking, kind) once in `guest_message_log`, skips test, OTA and email-less bookings. After-stay emails carry `/unsubscribe/{token}`; booking emails are never stopped by it.
+- Enquiries and quotes (`enquiries`): form on the booking page (hidden field + 3 an hour per address, 5 a day per email). A quote reserves nothing; `accept_quote()` holds rooms like any website booking, then sets the quoted total (`override_reason` "Quote #id"). Ended or withdrawn quotes can't be booked.
+- Checkout recovery (`checkout_recovery`): unticked box on details → `recovery_consent`. One email 30 min–24 h after the hold expired, never if they booked since or got one in 7 days; the link reruns the search.
