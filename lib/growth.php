@@ -457,7 +457,7 @@ function owner_app_manifest(): string
 function owner_app_worker(): string
 {
     $cache = 'isthoppu-app-' . OWNER_APP_VERSION;
-    $keep = ['/assets/offline.html', '/assets/app.css?v=14', '/assets/fonts/poppins-400.woff2', '/assets/fonts/poppins-500.woff2', '/assets/icons/app-192.png'];
+    $keep = ['/assets/offline.html', '/assets/app.css?v=15', '/assets/fonts/poppins-400.woff2', '/assets/fonts/poppins-500.woff2', '/assets/icons/app-192.png'];
     return "'use strict';\nconst CACHE = " . json_encode($cache) . ";\nconst KEEP = " . json_encode($keep, JSON_UNESCAPED_SLASHES) . ";\n" . <<<'JS'
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(KEEP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

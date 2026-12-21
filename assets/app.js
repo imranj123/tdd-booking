@@ -230,4 +230,14 @@
   if (document.body.dataset.sw && 'serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register(document.body.dataset.sw, { scope: '/' }).catch(function () {}); });
   }
+  // Feature switches (/admin/features): ticking a property saves at once as "Chosen properties".
+  document.querySelectorAll('form[data-autosave]').forEach(function (form) {
+    form.addEventListener('change', function (e) {
+      if (e.target.name !== 'property_ids[]') return;
+      form.querySelector('[name=mode_default]').value = 'selected';
+      form.classList.add('saving');
+      form.submit();
+    });
+    form.addEventListener('submit', function () { form.classList.add('saving'); });
+  });
 })();

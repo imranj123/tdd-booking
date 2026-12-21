@@ -555,3 +555,11 @@ main.public { max-width: 1120px; padding-top: 18px; }
 .today-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .today-list li:first-child { border-top: 0; }
 .today-actions { display: flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--mint); border-radius: var(--pill); margin: 4px 0 12px; }
+.seg-btn { border: 0; background: transparent; color: var(--ink, #1E1E1E); font: inherit; padding: 10px 18px; border-radius: 8px; cursor: pointer; min-height: 44px; }
+.seg-btn:hover { background: rgba(11, 77, 59, .08); }
+.seg-btn.on { background: #0B4D3B; color: #F8F1E3; }
+.seg-btn.on.seg-selected { background: #D9B37A; color: #1E1E1E; }
+.seg-btn.on.seg-off { background: #fff; color: #55524B; box-shadow: 0 0 0 1px #d8cfbd; }
+.feature-props summary { cursor: pointer; color: #0B4D3B; font-weight: 500; padding: 4px 0; }
+.feature-card.saving { opacity: .6; pointer-events: none; }

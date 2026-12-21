@@ -471,3 +471,23 @@ function test_sinhala_and_tamil_only_where_switched_on(): void
     act_as(owner_of($b), $b);
     assert_true(!str_contains(http('GET', '/dashboard/settings/website')['body'], 'සිංහල'), 'hidden while off');
 }
+
+/* ---------- /admin/features buttons ---------- */
+
+function test_feature_buttons_and_ticking_a_property_save_at_once(): void
+{
+    [$p] = p8_fixture('p8-fb', 'PFB');
+    [$q] = p8_fixture('p8-fc', 'PFC');
+    act_as(op_admin());
+    $page = http('GET', '/admin/features')['body'];
+    assert_contains('name="mode" value="on"', $page);
+    assert_contains('data-autosave', $page);
+    // Ticking a property sends no button, only mode_default (set to "selected" by app.js).
+    $r = http('POST', '/admin/features', ['feature' => 'experiences', 'mode_default' => 'selected', 'property_ids' => [(string)$p['id']]]);
+    assert_eq('/admin/features#f-experiences', $r['location'] ?? '');
+    assert_true(feature_on('experiences', (int)$p['id']));
+    assert_true(!feature_on('experiences', (int)$q['id']), 'unticked property');
+    http('POST', '/admin/features', ['feature' => 'experiences', 'mode' => 'off', 'mode_default' => 'selected', 'property_ids' => [(string)$p['id']]]);
+    assert_true(!feature_on('experiences', (int)$p['id']), 'Off button wins');
+    assert_status(400, http('POST', '/admin/features', ['feature' => 'experiences']));
+}
