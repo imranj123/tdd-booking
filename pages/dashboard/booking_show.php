@@ -50,6 +50,15 @@ if (is_post()) {
                 else { $log('addon.order_decided', ['order' => (int)$o['id'], 'accepted' => $do === 'order_accept']); flash($do === 'order_accept' ? 'Extra added. The booking total went up; collect it with the balance.' : 'Request declined.'); }
             }
             break;
+        case 'slip_accept':
+        case 'slip_reject':
+            if (!feature_on('payment_slips', $pid)) break;
+            $slip = scoped_rows('payment_slips', 'id = ? AND booking_id = ?', [(int)post('slip'), $b['id']])[0] ?? null;
+            if ($slip) {
+                $err = decide_payment_slip($b, $slip, $do === 'slip_accept', post('amount'), $uid);
+                $err ? flash($err, 'err') : flash($do === 'slip_accept' ? 'Payment recorded from the slip.' : 'Slip marked as not accepted.');
+            }
+            break;
         case 'check_in':
             if ($b['status'] === 'confirmed' && $b['check_in'] <= $today) {
                 update_where('bookings', ['status' => 'checked_in', 'checked_in_at' => now(), 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
@@ -225,6 +234,19 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
           <?php foreach ($oi as $k => $v): ?><br><small class="muted"><?= h($k) ?>: <?= h((string)$v) ?></small><?php endforeach; ?>
           <?php if ($o['status'] === 'requested' && can('bookings.manage')): ?><br>
             <form method="post" action="<?= h($self) ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="order" value="<?= (int)$o['id'] ?>"><button class="btn pri small" name="do" value="order_accept" type="submit">Add to booking</button> <button class="btn ghost small" name="do" value="order_decline" type="submit">Decline</button></form>
+          <?php endif; ?></li>
+      <?php endforeach; ?></ul><?php endif; ?>
+    <?php $slips = feature_on('payment_slips', $pid) ? scoped_rows('payment_slips', 'booking_id = ?', [$b['id']], 'id DESC') : []; ?>
+    <?php if ($slips): ?><h3>Bank transfer slips</h3><ul class="addon-lines">
+      <?php foreach ($slips as $s): ?>
+        <li><a href="/dashboard/bookings/<?= (int)$b['id'] ?>/slips/<?= (int)$s['id'] ?>" target="_blank" rel="noopener">Slip #<?= (int)$s['id'] ?> (<?= $s['mime'] === 'application/pdf' ? 'PDF' : 'photo' ?>)</a> · <?= h(nice_date(substr($s['created_at'], 0, 10))) ?>
+          <?= $s['amount'] !== null ? ' · guest says ' . h(money($s['amount'], $b['currency'])) : '' ?> <?= badge(SLIP_STATUSES[$s['status']], $s['status'] === 'accepted' ? 'ok' : ($s['status'] === 'new' ? 'warn' : '')) ?>
+          <?php if ($s['note']): ?><br><small class="muted"><?= h($s['note']) ?></small><?php endif; ?>
+          <?php if ($s['status'] === 'new' && can('bookings.manage')): ?><br>
+            <form method="post" action="<?= h($self) ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="slip" value="<?= (int)$s['id'] ?>">
+              <label class="small">Amount in your bank <input type="text" name="amount" inputmode="decimal" size="10" value="<?= h((string)($s['amount'] ?? '')) ?>"></label>
+              <button class="btn pri small" name="do" value="slip_accept" type="submit">Accept and record payment</button> <button class="btn ghost small" name="do" value="slip_reject" type="submit">Not received</button></form>
+            <br><small class="muted">Check your own bank account first. A slip alone is not proof of payment.</small>
           <?php endif; ?></li>
       <?php endforeach; ?></ul><?php endif; ?>
     <?php if (feature_on('digital_checkin', $pid) && ($reg = booking_registration($b))): ?><h3>Online check-in</h3>

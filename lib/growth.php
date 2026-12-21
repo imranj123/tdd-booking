@@ -200,3 +200,74 @@ function supplier_mailto(array $line, array $addon, array $p): ?string
     foreach ($info as $k => $v) if ((string)$v !== '') $body .= "\n$k: $v";
     return 'mailto:' . rawurlencode($addon['supplier_email']) . '?subject=' . rawurlencode($line['name'] . ' · ' . date('j M', strtotime($d)) . ' · ' . $line['reference']) . '&body=' . rawurlencode($body);
 }
+
+/* ======================= Bank transfer slips (feature payment_slips) ======================= */
+
+// A slip is the guest's word that they paid. Nothing is counted until staff check their own bank account and accept it,
+// which records the payment with record_payment(). The money goes straight to the property's account; Isthoppu never sees it.
+const SLIP_MAX_BYTES = 5 * 1024 * 1024;
+const SLIP_MAX_PER_BOOKING = 5;
+const SLIP_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf'];
+const SLIP_STATUSES = ['new' => 'To check', 'accepted' => 'Accepted', 'rejected' => 'Not accepted'];
+
+/** True when the guest may upload a slip for this booking now. */
+function slip_upload_open(array $p, array $b): bool
+{
+    return feature_on('payment_slips', (int)$p['id']) && $b['payment_method'] === 'bank_transfer' && !$b['is_test'] && $b['source'] !== 'ota'
+        && (($b['status'] === 'pending' && $b['awaiting_approval']) || in_array($b['status'], ['confirmed', 'checked_in'], true))
+        && to_cents($b['total']) > to_cents($b['amount_paid'])
+        && (int)val('SELECT COUNT(*) FROM payment_slips WHERE property_id = ? AND booking_id = ?', [$p['id'], $b['id']]) < SLIP_MAX_PER_BOOKING;
+}
+
+/** The real type from the file's bytes (never the name or the browser's word), or null. */
+function slip_type(string $tmp): ?string
+{
+    $head = (string)@file_get_contents($tmp, false, null, 0, 8);
+    if (str_starts_with($head, '%PDF-')) return 'application/pdf';
+    $info = @getimagesize($tmp);
+    return $info && isset(SLIP_TYPES[$info['mime']]) ? $info['mime'] : null;
+}
+
+/** Saves an uploaded slip. Returns [slip id, null] or [null, error for the guest]. */
+function store_payment_slip(array $p, array $b, array $file, ?string $amount, ?string $note): array
+{
+    if (!slip_upload_open($p, $b)) return [null, 'Slips can\'t be added to this booking.'];
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) return [null, 'Choose a photo or PDF of your slip.'];
+    if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] > SLIP_MAX_BYTES) return [null, 'The file didn\'t upload. Use a photo or PDF under 5 MB.'];
+    if (!is_uploaded_file($file['tmp_name']) && app_env() !== 'testing') return [null, 'The file didn\'t upload. Use a photo or PDF under 5 MB.'];
+    $type = slip_type($file['tmp_name']);
+    if (!$type) return [null, 'Use a JPG, PNG, WebP photo or a PDF.'];
+    $amount = trim((string)$amount);
+    if ($amount !== '' && (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount) || to_cents($amount) <= 0)) return [null, 'Enter the amount you sent, or leave it empty.'];
+    $dir = storage_path('slips/p' . (int)$p['id']);
+    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) throw new RuntimeException('Cannot create slip folder.');
+    $rel = 'slips/p' . (int)$p['id'] . '/' . random_token(16) . '.' . SLIP_TYPES[$type];
+    if (!copy($file['tmp_name'], storage_path() . '/' . $rel)) throw new RuntimeException('Cannot save slip.');
+    $id = insert('payment_slips', ['property_id' => $p['id'], 'booking_id' => $b['id'], 'path' => $rel, 'mime' => $type, 'size_bytes' => (int)$file['size'],
+        'amount' => $amount !== '' ? from_cents(to_cents($amount)) : null, 'note' => mb_substr(trim((string)$note), 0, 255) ?: null, 'status' => 'new', 'created_at' => now()]);
+    log_activity('booking.slip_uploaded', ['property_id' => (int)$p['id'], 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'slip' => $id]]);
+    queue_owner_email($b, 'slip_uploaded');
+    return [$id, null];
+}
+
+/** Staff decision. Accepting records the amount as a bank transfer payment; the slip itself proves nothing. */
+function decide_payment_slip(array $b, array $slip, bool $accept, ?string $amount, int $userId): ?string
+{
+    if ($slip['status'] !== 'new') return 'This slip was already checked.';
+    $amount = trim((string)$amount);
+    if ($accept && (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount) || to_cents($amount) <= 0)) return 'Enter the amount that reached your bank account.';
+    // Claim the slip first so a double click can never record the payment twice.
+    $n = q("UPDATE payment_slips SET status = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ? AND property_id = ? AND booking_id = ? AND status = 'new'",
+        [$accept ? 'accepted' : 'rejected', $userId, now(), $slip['id'], $b['property_id'], $b['id']])->rowCount();
+    if ($n !== 1) return 'This slip was already checked.';
+    if ($accept) {
+        try {
+            record_payment($b, from_cents(to_cents($amount)), 'bank_transfer', 'Bank slip #' . (int)$slip['id'], $userId);
+        } catch (Throwable $e) {
+            q("UPDATE payment_slips SET status = 'new', reviewed_by = NULL, reviewed_at = NULL WHERE id = ? AND property_id = ?", [$slip['id'], $b['property_id']]);
+            throw $e;
+        }
+    }
+    log_activity($accept ? 'booking.slip_accepted' : 'booking.slip_rejected', ['property_id' => (int)$b['property_id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'slip' => (int)$slip['id']]]);
+    return null;
+}

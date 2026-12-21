@@ -124,6 +124,7 @@ function routes(): array
         ['GET|POST', '/dashboard/setup', 'dashboard', 'dashboard/setup', ['perm' => 'settings.edit', 'feature' => 'setup_guide']],
         ['GET|POST', '/dashboard/payment-checks', 'dashboard', 'dashboard/payment_checks', ['perm' => 'bookings.override', 'feature' => 'payment_checks']],
         ['GET|POST', '/dashboard/billing/{id}/lines/{line}', 'dashboard', 'dashboard/dispute', ['perm' => 'reports.view', 'feature' => 'commission_disputes']],
+        ['GET', '/dashboard/bookings/{id}/slips/{slip}', 'dashboard', 'dashboard/payment_slip', ['perm' => 'bookings.manage', 'feature' => 'payment_slips']],
         ['GET|POST', '/dashboard/bookings/{id}/change', 'dashboard', 'dashboard/booking_change', ['perm' => 'bookings.manage', 'feature' => 'booking_changes']],
         ['GET|POST', '/dashboard/housekeeping', 'dashboard', 'dashboard/housekeeping', ['perm' => 'housekeeping.view', 'feature' => 'housekeeping']],
         ['GET|POST', '/dashboard/support', 'dashboard', 'dashboard/support', ['perm' => 'support.use', 'feature' => 'support_tickets']],

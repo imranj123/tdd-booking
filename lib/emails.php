@@ -16,6 +16,7 @@ const GUEST_EMAILS = [
 ];
 const OWNER_EMAILS = [
     'new_booking' => ['New booking', 'A new booking has been confirmed.'],
+    'slip_uploaded' => ['Bank slip to check', 'The guest uploaded a bank transfer slip. Check that the money reached your account, then accept or decline the slip on the booking.'],
     'approval_needed' => ['Booking waiting for your approval', 'A guest chose to pay later. Please approve or decline this booking in your dashboard.'],
     'approval_reminder' => ['Reminder: a booking is waiting for you', 'This request has not been answered yet. Approve or decline it soon, or it ends by itself and its dates become free again.'],
     'approval_expired' => ['Booking request expired', 'This request was not answered in time, so it has ended and its dates are free again. Contact the guest if you still want to host them.'],

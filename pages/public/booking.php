@@ -462,6 +462,11 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
             $oid ? flash(t('Thank you. We will add it to your booking and confirm by email. You pay for it with the rest of your stay.')) : flash(t($oerr), 'err');
             redirect($tok('manage'));
         }
+        if (($_POST['action'] ?? '') === 'slip') {
+            [$sid, $serr2] = store_payment_slip($p, $b, $_FILES['slip'] ?? [], $_POST['amount'] ?? null, $_POST['note'] ?? null);
+            $sid ? flash(t('Thank you. We will check our bank account and confirm your payment by email.')) : flash(t($serr2), 'err');
+            redirect($tok('manage'));
+        }
         if (($_POST['action'] ?? '') === 'checkin') {
             $rerr = save_registration($p, $b, $_POST);
             $rerr ? flash(implode(' ', array_map('t', $rerr)), 'err') : flash(t('Thank you, your online check-in is saved. You can change it until your arrival day.'));
@@ -526,6 +531,15 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
         <?php if (in_array($b['status'], ['confirmed', 'checked_in', 'checked_out'], true)): ?><a class="btn accent" href="<?= h($tok('manage') . '/voucher') ?>"><?= $T('Download voucher (PDF)') ?></a><?php endif; ?>
         <?php if (review_can_ask($p, $b)): ?><a class="btn" href="<?= h(review_link($p, $b)) ?>" rel="noopener"><?= $T('Leave a review') ?></a><?php endif; ?>
       </div>
+      <?php if (slip_upload_open($p, $b)): $slipsSent = (int)val('SELECT COUNT(*) FROM payment_slips WHERE property_id = ? AND booking_id = ?', [$pid, $b['id']]); ?>
+        <details class="policy"<?= $slipsSent ? '' : ' open' ?>><summary><?= $slipsSent ? $T('Bank slip sent ({n}). Send another', ['n' => $slipsSent]) : $T('Paid by bank transfer? Send us your slip') ?></summary>
+          <form method="post" action="<?= h($tok('manage')) ?>" enctype="multipart/form-data" class="form"><?= csrf_field() ?><input type="hidden" name="action" value="slip">
+            <p class="small muted"><?= $T('Pay into {name}\'s own bank account, then upload a photo or PDF of the slip. Your payment counts once {name} sees it in their account.', ['name' => $p['name']]) ?></p>
+            <div class="field"><label for="slip_file"><?= $T('Slip (photo or PDF, up to 5 MB)') ?></label><input id="slip_file" type="file" name="slip" accept="image/jpeg,image/png,image/webp,application/pdf" required></div>
+            <div class="grid-2"><div class="field"><label for="slip_amount"><?= $T('Amount sent ({cur})', ['cur' => $b['currency']]) ?></label><input id="slip_amount" name="amount" inputmode="decimal" maxlength="14"></div>
+              <div class="field"><label for="slip_note"><?= $T('Note (optional)') ?></label><input id="slip_note" name="note" maxlength="255"></div></div>
+            <button class="btn accent" type="submit"><?= $T('Send slip') ?></button></form></details>
+      <?php endif; ?>
       <?php if (checkin_open($p, $b)): $reg = booking_registration($b); $nGuests = min(20, (int)$b['adults'] + (int)$b['children']); ?>
         <details class="policy"<?= $reg ? '' : ' open' ?>><summary><?= $reg ? $T('Online check-in: done (arriving about {t})', ['t' => substr($reg['arrival_time'], 0, 5)]) : $T('Check in online') ?></summary>
           <p class="small"><?= $T('Tell us when you expect to arrive and who is staying. We do not ask for passports or ID here.') ?></p>

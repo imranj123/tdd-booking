@@ -248,3 +248,69 @@ function test_addon_form_saves_category_and_supplier_only_when_on(): void
     assert_eq('experience', $a['category'] ?? null);
     assert_eq('Yala Jeeps', $a['supplier_name'] ?? null);
 }
+
+/* ---------- bank transfer slips ---------- */
+
+function p8_slip_file(string $bytes): array
+{
+    $tmp = tempnam(sys_get_temp_dir(), 'slip');
+    file_put_contents($tmp, $bytes);
+    return ['name' => 'slip.jpg', 'tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK, 'size' => strlen($bytes)];
+}
+
+function p8_png(): string { return base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='); }
+
+function p8_bank_booking(array $p, int $rt, int $u): array
+{
+    $bid = p8_booking($p, $rt, $u, p8_days(10), p8_days(12));
+    q("UPDATE bookings SET payment_method = 'bank_transfer', total = '20000.00', amount_paid = '0.00', currency = 'LKR' WHERE id = ?", [$bid]);
+    return row('SELECT * FROM bookings WHERE id = ?', [$bid]);
+}
+
+function test_slip_upload_checks_feature_method_and_real_file_type(): void
+{
+    [$p, $rt, $u] = p8_fixture('p8-sl', 'PSL');
+    $p = row('SELECT * FROM properties WHERE id = ?', [$p['id']]);
+    $b = p8_bank_booking($p, $rt, $u);
+    [$id, $err] = store_payment_slip($p, $b, p8_slip_file(p8_png()), '20000', null);
+    assert_eq(null, $id, 'feature off');
+    save_feature('payment_slips', 'on', []);
+    assert_contains('Send us your slip', http('GET', '/p8-sl/manage/' . $b['manage_token'])['body']);
+    [$id, $err] = store_payment_slip($p, $b, p8_slip_file('<?php echo "hi";'), null, null);
+    assert_eq(null, $id, 'not an image');
+    assert_contains('JPG', (string)$err);
+    [$id] = store_payment_slip($p, $b, p8_slip_file("%PDF-1.4\n%fake"), '20000', 'Sent from BOC');
+    assert_true($id > 0, 'pdf accepted');
+    $s = row('SELECT * FROM payment_slips WHERE id = ?', [$id]);
+    assert_eq('application/pdf', $s['mime']);
+    assert_true(str_starts_with($s['path'], 'slips/p' . $p['id'] . '/'), 'private folder');
+    assert_eq('0.00', (string)val('SELECT amount_paid FROM bookings WHERE id = ?', [$b['id']]), 'a slip alone counts nothing');
+    $card = p8_booking($p, $rt, $u, p8_days(20), p8_days(21));
+    q("UPDATE bookings SET payment_method = 'payhere', total = '1000.00' WHERE id = ?", [$card]);
+    [$id2] = store_payment_slip($p, row('SELECT * FROM bookings WHERE id = ?', [$card]), p8_slip_file(p8_png()), null, null);
+    assert_eq(null, $id2, 'not a bank transfer booking');
+}
+
+function test_staff_accept_records_payment_once_and_other_property_cannot_see(): void
+{
+    [$p, $rt, $u] = p8_fixture('p8-sl2', 'PSM');
+    [$other] = p8_fixture('p8-sl3', 'PSN');
+    save_feature('payment_slips', 'on', []);
+    $p = row('SELECT * FROM properties WHERE id = ?', [$p['id']]);
+    $b = p8_bank_booking($p, $rt, $u);
+    [$sid] = store_payment_slip($p, $b, p8_slip_file(p8_png()), '20000', null);
+    act_as(owner_of($p), $p);
+    $url = '/dashboard/bookings/' . $b['id'];
+    assert_contains('Bank transfer slips', http('GET', $url)['body']);
+    $view = http('GET', $url . '/slips/' . $sid);
+    assert_status(200, $view);
+    assert_eq('image/png', $view['headers']['Content-Type'] ?? '');
+    http('POST', $url, ['do' => 'slip_accept', 'slip' => $sid, 'amount' => '15000']);
+    http('POST', $url, ['do' => 'slip_accept', 'slip' => $sid, 'amount' => '15000']);
+    assert_eq('15000.00', (string)val('SELECT amount_paid FROM bookings WHERE id = ?', [$b['id']]), 'recorded once, staff amount');
+    assert_eq('accepted', val('SELECT status FROM payment_slips WHERE id = ?', [$sid]));
+    act_as(owner_of($other), $other);
+    assert_status(404, http('GET', $url . '/slips/' . $sid));
+    http('POST', '/dashboard/bookings/' . $b['id'], ['do' => 'slip_reject', 'slip' => $sid]);
+    assert_eq('accepted', val('SELECT status FROM payment_slips WHERE id = ?', [$sid]), 'other property cannot decide');
+}
