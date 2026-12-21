@@ -181,6 +181,7 @@ function settings_tabs(string $active): void
     if (can('payments.edit')) $tabs['/dashboard/settings/payments'] = 'Payments';
     if (can('settings.edit')) { $tabs['/dashboard/settings/website'] = 'Website & SEO'; $tabs['/dashboard/settings/translations'] = 'Translations'; $tabs['/dashboard/settings/widget'] = 'Website widget'; }
     if (can('settings.edit') && feature_on('guest_messages', tenant_id())) $tabs['/dashboard/settings/messages'] = 'Guest emails';
+    if (can('settings.edit') && growth_settings_on(tenant_id())) $tabs['/dashboard/settings/growth'] = 'Reviews & offers';
     echo '<nav class="tabs" aria-label="Settings">';
     foreach ($tabs as $href => $label) echo '<a href="' . h($href) . '"' . ($href === $active ? ' class="on" aria-current="page"' : '') . '>' . h($label) . '</a>';
     echo '</nav>';

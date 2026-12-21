@@ -337,6 +337,15 @@ if (preg_match('#^quote/([a-f0-9]{48})$#', $sub, $mm)) {
     return;
 }
 
+if (preg_match('#^thanks/([a-f0-9]{48})$#', $sub, $mm)) {
+    $b = row('SELECT * FROM bookings WHERE property_id = ? AND manage_token = ?', [$pid, $mm[1]]);
+    $to = $b ? review_click($p, $b) : null;
+    if (!$to) abort(404);
+    set_header('X-Robots-Tag', 'noindex');
+    set_header('Referrer-Policy', 'no-referrer');
+    redirect($to);
+}
+
 if (preg_match('#^unsubscribe/([a-f0-9]{48})$#', $sub, $mm)) {
     $g = row('SELECT * FROM guests WHERE unsub_token = ? AND property_id = ?', [$mm[1], $pid]);
     if (!$g) abort(404);
@@ -515,6 +524,7 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
       <?php $facts(); ?>
       <div class="public-actions">
         <?php if (in_array($b['status'], ['confirmed', 'checked_in', 'checked_out'], true)): ?><a class="btn accent" href="<?= h($tok('manage') . '/voucher') ?>"><?= $T('Download voucher (PDF)') ?></a><?php endif; ?>
+        <?php if (review_can_ask($p, $b)): ?><a class="btn" href="<?= h(review_link($p, $b)) ?>" rel="noopener"><?= $T('Leave a review') ?></a><?php endif; ?>
       </div>
       <?php if (checkin_open($p, $b)): $reg = booking_registration($b); $nGuests = min(20, (int)$b['adults'] + (int)$b['children']); ?>
         <details class="policy"<?= $reg ? '' : ' open' ?>><summary><?= $reg ? $T('Online check-in: done (arriving about {t})', ['t' => substr($reg['arrival_time'], 0, 5)]) : $T('Check in online') ?></summary>

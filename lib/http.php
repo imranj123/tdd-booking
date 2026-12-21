@@ -160,6 +160,7 @@ function routes(): array
         ['GET|POST', '/dashboard/channels', 'dashboard', 'dashboard/channels', ['post_perm' => 'calendar.edit']],
         ['GET|POST', '/dashboard/channels/manager', 'dashboard', 'dashboard/channel_manager', ['perm' => 'calendar.edit', 'post_perm' => 'inventory.edit', 'feature' => 'channel_manager']],
         ['GET|POST', '/dashboard/channels/events/{event}', 'dashboard', 'dashboard/channel_convert', ['perm' => 'bookings.manage']],
+        ['GET|POST', '/dashboard/settings/growth', 'dashboard', 'dashboard/settings_growth', ['perm' => 'settings.edit']],
         ['GET|POST', '/dashboard/settings/widget', 'dashboard', 'dashboard/settings_widget', ['perm' => 'settings.edit']],
     ];
 }
@@ -209,7 +210,7 @@ function handle_request(): void
         if (preg_match('#^/media/logo/(\d+)$#', $path, $m) && (int)$m[1] === (int)$p['id']) { run_page('media_logo', ['id' => $m[1]]); return; }
         if (preg_match(route_regex('/media/photos/{pid}/{file}'), $path, $m) && (int)$m['pid'] === (int)$p['id']) { run_page('media_photo', ['pid' => $m['pid'], 'file' => $m['file']]); return; }
         if ($path === '/robots.txt') throw new Halt(200, robots_txt($p), ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
-        if (!preg_match('#^/(details|extras|enquiry|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage|quote|unsubscribe)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
+        if (!preg_match('#^/(details|extras|enquiry|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage|quote|unsubscribe|thanks)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
         run_page('public/booking', ['property' => $p, 'base' => '', 'sub' => $m[1] ?? '']);
         return;
     }
@@ -245,7 +246,7 @@ function handle_request(): void
     }
 
     // 3. booking.thedifferencedigital.com/{slug} → property's public booking page.
-    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|enquiry|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage|quote|unsubscribe)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]) ?? property_preview($m[1]))) {
+    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|enquiry|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage|quote|unsubscribe|thanks)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]) ?? property_preview($m[1]))) {
         run_page('public/booking', ['property' => $p, 'base' => '/' . $m[1], 'sub' => $m[2] ?? '']);
         return;
     }

@@ -71,7 +71,7 @@ function guest_message_text(array $p, array $b, string $kind, array $set): array
     return [$subject, $body];
 }
 
-function guest_message_html(array $p, array $b, string $subject, array $paras, ?string $unsubscribe = null): string
+function guest_message_html(array $p, array $b, string $subject, array $paras, ?string $unsubscribe = null, ?string $review = null): string
 {
     $c1 = h($p['primary_color'] ?: '#0E4A2F');
     $c2 = h($p['secondary_color'] ?: '#D4F26A');
@@ -80,6 +80,7 @@ function guest_message_html(array $p, array $b, string $subject, array $paras, ?
     return '<div style="background:#F4F7F1;padding:24px;font-family:Arial,sans-serif;color:#10261a"><div style="max-width:560px;margin:auto;background:#fff;border-radius:18px;overflow:hidden">'
         . '<div style="background:' . $c1 . ';color:#fff;padding:20px 24px;font-size:18px;font-weight:800">' . h($p['name']) . '</div>'
         . '<div style="padding:24px"><h1 style="font-size:20px;margin:0 0 14px">' . h($subject) . '</h1>' . $body
+        . ($review ? '<p style="margin:22px 0 0"><a href="' . h($review) . '" style="background:' . $c1 . ';color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700">' . h(t('Leave a review')) . '</a></p>' : '')
         . '<p style="margin:22px 0 0"><a href="' . h(guest_url($p, '/manage/' . $b['manage_token']) . $lq) . '" style="background:' . $c2 . ';color:#10261a;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:800">' . h(t('View your booking')) . '</a></p>'
         . ($unsubscribe ? '<p style="margin:22px 0 0;font-size:12px;color:#5b6b60"><a href="' . h($unsubscribe) . '" style="color:#5b6b60">' . h(t('Stop emails like this')) . '</a></p>' : '')
         . '</div></div></div>';
@@ -118,7 +119,8 @@ function send_guest_messages(int $limit = 100): int
                     [$subject, $body] = guest_message_text($p, $b, $kind, $set);
                     $unsub = null;
                     if ($kind === 'post_stay' && ($g = row('SELECT * FROM guests WHERE id = ? AND property_id = ?', [$b['guest_id'], $p['id']]))) $unsub = guest_url($p, '/unsubscribe/' . guest_unsub_token($g));
-                    return queue_email($p, $b, $b['guest_email'], 'guest_' . $kind, $subject, guest_message_html($p, $b, $subject, $body, $unsub), ['reply_to' => property_contact_email($p)]);
+                    $review = $kind === 'post_stay' && review_can_ask($p, $b) ? review_link($p, $b) : null;
+                    return queue_email($p, $b, $b['guest_email'], 'guest_' . $kind, $subject, guest_message_html($p, $b, $subject, $body, $unsub, $review), ['reply_to' => property_contact_email($p)]);
                 });
                 q('UPDATE guest_message_log SET email_log_id = ? WHERE property_id = ? AND booking_id = ? AND kind = ?', [$eid ?: null, $p['id'], $b['id'], $kind]);
                 $n++;

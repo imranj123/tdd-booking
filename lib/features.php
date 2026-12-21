@@ -23,6 +23,7 @@ const FEATURES = [
     'addon_upsell' => ['name' => 'Extras after booking', 'about' => 'Guests can ask for extras on their booking page. Staff accept or decline; nothing is charged online. Add-ons also get a minimum stay and results per add-on.'],
     'channel_manager' => ['name' => 'Channel manager groundwork', 'about' => 'Room mappings for a future channel manager, and a list of rate and availability changes waiting to be sent. Nothing is sent yet: iCal is still the only sync.'],
     'digital_checkin' => ['name' => 'Online check-in', 'about' => 'Guests give their arrival time and the names of everyone staying before they arrive. No ID documents. Names are deleted 30 days after check-out.'],
+    'review_requests' => ['name' => 'Review requests', 'about' => 'After the stay, guests get a "Leave a review" button (after-stay email and booking page) that opens the property\'s own Google or TripAdvisor review link. Clicks are counted.'],
     'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];
