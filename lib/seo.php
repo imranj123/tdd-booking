@@ -49,7 +49,7 @@ function seo_head(array $p, string $title, array $o = []): string
     $out .= '<meta property="og:type" content="' . h($o['type'] ?? 'website') . '">' . "\n";
     $out .= '<meta property="og:title" content="' . h($title) . '">' . "\n";
     $out .= '<meta property="og:site_name" content="' . h($p['name']) . '">' . "\n";
-    $out .= '<meta property="og:locale" content="' . h(['en' => 'en_US', 'de' => 'de_DE', 'fr' => 'fr_FR', 'ru' => 'ru_RU', 'zh' => 'zh_CN'][lang()]) . '">' . "\n";
+    $out .= '<meta property="og:locale" content="' . h(['en' => 'en_US', 'de' => 'de_DE', 'fr' => 'fr_FR', 'ru' => 'ru_RU', 'zh' => 'zh_CN', 'si' => 'si_LK', 'ta' => 'ta_LK'][lang()]) . '">' . "\n";
     if ($desc !== '') $out .= '<meta property="og:description" content="' . h($desc) . '">' . "\n";
     $out .= '<meta name="twitter:card" content="' . (!empty($o['image']) ? 'summary_large_image' : 'summary') . '">' . "\n";
     if (!empty($o['image'])) $out .= '<meta property="og:image" content="' . h($o['image']) . '"><meta name="twitter:image" content="' . h($o['image']) . '">' . "\n";

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Builds lang/{code}.php from lang/source.tsv (English \t de \t fr \t ru \t zh). Edit the TSV, then run: php bin/lang_build.php
+// Builds lang/{code}.php from lang/source.tsv (English, de, fr, ru, zh, si, ta; tab-separated). Edit the TSV, then run: php bin/lang_build.php
 $dir = dirname(__DIR__) . '/lang';
 $lines = file($dir . '/source.tsv', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
 $head = explode("\t", array_shift($lines));

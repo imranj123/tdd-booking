@@ -4,7 +4,14 @@ declare(strict_types=1);
 // Guest-facing translations. UI strings: lang/{code}.php returns [English text => translation]; a missing entry shows English.
 // Property content (descriptions, room names, add-ons, policies): `translations` table, falling back to the English column.
 
-const LANGUAGES = ['en' => 'English', 'de' => 'Deutsch', 'fr' => 'Français', 'ru' => 'Русский', 'zh' => '中文'];
+const LANGUAGES = ['en' => 'English', 'de' => 'Deutsch', 'fr' => 'Français', 'ru' => 'Русский', 'zh' => '中文', 'si' => 'සිංහල', 'ta' => 'தமிழ்'];
+// Sinhala and Tamil show only where feature local_languages is on (Phase 8).
+const LOCAL_LANGUAGES = ['si', 'ta'];
+
+function languages_for(?int $pid): array
+{
+    return $pid && feature_on('local_languages', $pid) ? LANGUAGES : array_diff_key(LANGUAGES, array_flip(LOCAL_LANGUAGES));
+}
 const LANG_COOKIE = 'tdd_lang';
 
 function lang(): string { return $GLOBALS['__lang'] ?? 'en'; }
@@ -38,7 +45,7 @@ function tn(int $n, string $one, string $many): string { return t($n === 1 ? $on
 
 function property_languages(array $p): array
 {
-    $l = array_values(array_intersect(array_map('trim', explode(',', (string)($p['languages'] ?? 'en'))), array_keys(LANGUAGES)));
+    $l = array_values(array_intersect(array_map('trim', explode(',', (string)($p['languages'] ?? 'en'))), array_keys(languages_for(isset($p['id']) ? (int)$p['id'] : null))));
     return in_array('en', $l, true) ? $l : array_merge(['en'], $l);
 }
 

@@ -249,8 +249,8 @@ function test_addon_form_saves_category_and_supplier_only_when_on(): void
     act_as(owner_of($p), $p);
     assert_true(!str_contains(http('GET', '/dashboard/addons/new')['body'], 'supplier_name'), 'hidden while off');
     save_feature('experiences', 'selected', [(int)$p['id']]);
-    $r = http('POST', '/dashboard/addons/new', ['name' => 'Safari', 'price' => '15000', 'pricing_type' => 'per_booking', 'max_quantity' => 1, 'lead_hours' => 0, 'min_nights' => 0,
-        'category' => 'experience', 'supplier_name' => 'Yala Jeeps', 'supplier_email' => 'jeeps@example.com', 'is_active' => 1]);
+    $r = http('POST', '/dashboard/addons/new', ['name' => 'Safari', 'price' => '15000', 'pricing_type' => 'per_booking', 'max_quantity' => '1', 'lead_hours' => '0', 'min_nights' => '0',
+        'category' => 'experience', 'supplier_name' => 'Yala Jeeps', 'supplier_email' => 'jeeps@example.com', 'is_active' => '1']);
     assert_eq(302, $r['status'], 'add-on saved: ' . p8_flash($r['body']));
     $a = row("SELECT * FROM addons WHERE property_id = ? AND name = 'Safari'", [$p['id']]);
     assert_eq('experience', $a['category'] ?? null);
@@ -313,11 +313,11 @@ function test_staff_accept_records_payment_once_and_other_property_cannot_see():
     $view = http('GET', $url . '/slips/' . $sid);
     assert_status(200, $view);
     assert_eq('image/png', $view['headers']['Content-Type'] ?? '');
-    $r = http('POST', $url, ['do' => 'slip_accept', 'slip' => $sid, 'amount' => '15000']);
+    $r = http('POST', $url, ['do' => 'slip_accept', 'slip' => (string)$sid, 'amount' => '15000']);
     assert_eq(302, $r['status'], 'accept redirects: ' . p8_flash($r['body']));
     $after = http('GET', $url)['body'];
     assert_contains('Payment recorded from the slip', $after, p8_flash($after));
-    http('POST', $url, ['do' => 'slip_accept', 'slip' => $sid, 'amount' => '15000']);
+    http('POST', $url, ['do' => 'slip_accept', 'slip' => (string)$sid, 'amount' => '15000']);
     assert_eq('15000.00', (string)val('SELECT amount_paid FROM bookings WHERE id = ?', [$b['id']]), 'recorded once, staff amount');
     assert_eq('accepted', val('SELECT status FROM payment_slips WHERE id = ?', [$sid]));
     act_as(owner_of($other), $other);
@@ -447,4 +447,27 @@ function test_app_manifest_worker_and_today_page(): void
     assert_status(200, $sw);
     assert_contains("r.mode === 'navigate'", $sw['body']);
     assert_true(!str_contains($sw['body'], '/dashboard/bookings'), 'worker never caches booking pages');
+}
+
+/* ---------- Sinhala and Tamil ---------- */
+
+function test_sinhala_and_tamil_only_where_switched_on(): void
+{
+    [$a] = p8_fixture('p8-la', 'PLA');
+    [$b] = p8_fixture('p8-lb', 'PLB');
+    q("UPDATE properties SET languages = 'en,si,ta' WHERE id IN (?, ?)", [$a['id'], $b['id']]);
+    $a = row('SELECT * FROM properties WHERE id = ?', [$a['id']]);
+    $b = row('SELECT * FROM properties WHERE id = ?', [$b['id']]);
+    assert_eq(['en'], property_languages($a), 'off');
+    assert_eq('en', resolve_lang($a, ['lang' => 'si']));
+    save_feature('local_languages', 'selected', [(int)$a['id']]);
+    assert_eq(['en', 'si', 'ta'], property_languages($a));
+    assert_eq(['en'], property_languages($b), 'other property');
+    assert_eq('ta', resolve_lang($a, [], [], 'ta-LK,ta;q=0.9'));
+    assert_eq('ඔබගේ විස්තර', with_lang('si', fn() => t('Your details')));
+    assert_eq('{n} இரவுகள்', with_lang('ta', fn() => t('{n} nights')));
+    $page = http('GET', '/' . $a['slug'] . '?lang=si')['body'];
+    assert_contains('lang="si"', $page);
+    act_as(owner_of($b), $b);
+    assert_true(!str_contains(http('GET', '/dashboard/settings/website')['body'], 'සිංහල'), 'hidden while off');
 }

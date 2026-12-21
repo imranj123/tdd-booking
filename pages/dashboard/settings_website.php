@@ -39,7 +39,7 @@ if ($errors) echo '<div class="flash err" role="alert">Please fix the highlighte
   <?= csrf_field() ?>
   <fieldset><legend>Languages on your booking site</legend>
     <p class="muted small">Guests see their browser's language when you offer it, and can switch. Translate your own texts under <a href="/dashboard/settings/translations">Translations</a>; anything not translated shows in English.</p>
-    <div class="check-grid"><?php foreach (LANGUAGES as $k => $l): ?><label class="check-pill"><input type="checkbox" name="languages[]" value="<?= h($k) ?>"<?= in_array($k, $onL, true) ? ' checked' : '' ?><?= $k === 'en' ? ' disabled' : '' ?>> <span><?= h($l) ?></span></label><?php endforeach; ?></div>
+    <div class="check-grid"><?php foreach (languages_for(tenant_id()) as $k => $l): ?><label class="check-pill"><input type="checkbox" name="languages[]" value="<?= h($k) ?>"<?= in_array($k, $onL, true) ? ' checked' : '' ?><?= $k === 'en' ? ' disabled' : '' ?>> <span><?= h($l) ?></span></label><?php endforeach; ?></div>
   </fieldset>
   <fieldset><legend>Show prices also in</legend>
     <p class="muted small">Converted prices are shown as "approx." with daily exchange rates. Guests are always charged in <?= h($p['currency']) ?>. To charge in another currency (for example USD), change the currency under Property details; PayHere supports LKR and USD.</p>
