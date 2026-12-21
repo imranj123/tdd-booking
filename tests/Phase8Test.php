@@ -14,7 +14,7 @@ function p8_fixture(string $slug, string $code): array
 /** make_booking plus the guest link token the public pages need. */
 function p8_booking(array $p, int $rt, int $u, string $in, string $out, string $status = 'confirmed'): int
 {
-    $id = p8_booking($p, $rt, $u, $in, $out, $status);
+    $id = make_booking($p, $rt, $u, $in, $out, $status);
     q('UPDATE bookings SET manage_token = ? WHERE id = ?', [random_token(24), $id]);
     return $id;
 }
