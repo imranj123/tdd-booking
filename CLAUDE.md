@@ -173,12 +173,15 @@ Theme for every screen, including the future guest booking pages:
   `generate_statement`; later booking changes take agreed credits into account. A disputed amount is not chased while the dispute is open.
 - Setup guide: `lib/onboarding.php`, feature `setup_guide`, `/dashboard/setup`. Steps are worked out from real data and link to the normal screens. A draft property's
   team can open `/{slug}` as a private preview (`property_preview`); bookings made there have `is_test = 1`: never billed, cancelled by `go_live()`.
-  Each enabled online gateway adds a required step `pay_{provider}`: one applied, successful payment on a test booking. This is how a property's own gateway gets tested.
+  Signing in opens the guide first while steps are left ("Go to the dashboard for now" = until the next sign-in). Online card payments is a step
+  that can wait ("Later"); pay at property and bank transfer are enough to go live. Each enabled online gateway adds a required step `pay_{provider}`: one applied, successful payment on a test booking. This is how a property's own gateway gets tested.
 - Demo: `lib/demo.php`, `/admin/demo`, public `/demo` (off until switched on). `properties.is_demo` = no online gateways, emails, search, totals or statements;
   `users.is_demo` = view-only (POSTs are refused in the router) and limited to demo properties. `reset_demo_property()` refuses any property that isn't a demo.
   New platform-wide totals, emails or payment code must leave out `is_demo`.
 
 ## Pilot (Phase 3)
+- Deleting a property: `delete_property()`, super admin, typed address. Only when `delete_property_problem()` is null (not live, not the demo, no real bookings,
+  no issued statements). Empties every table with `property_id` except `activity_logs`, in one transaction.
 - Two-step sign-in: `lib/twostep.php`, `/account/two-step`, for anyone, off until they set it up. Every way to sign in goes through `begin_login()`; never call
   `login_user()` from a page (the demo login is the one exception). App codes and recovery codes work once; secret encrypted, recovery codes hashed. Lost phone and codes: `php bin/two_step_off.php EMAIL`.
 - Booking pace: `save_booking_pace()` writes `booking_pace_daily` every night after the stats. It can't be rebuilt, so never clean it up or change old days. No screen uses it yet.
