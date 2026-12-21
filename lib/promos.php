@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Promo codes and automatic deals. Discounts apply to the room subtotal (rates + extra guests/beds) before
 // add-ons, service charge and VAT. Only one discount applies unless the property allows a code + deal together.
 
-const PROMO_KINDS = ['code' => 'Promo code', 'early_bird' => 'Early bird (automatic)', 'last_minute' => 'Last minute (automatic)', 'long_stay' => 'Long stay (automatic)'];
+const PROMO_KINDS = ['code' => 'Promo code', 'early_bird' => 'Early bird (automatic)', 'last_minute' => 'Last minute (automatic)', 'long_stay' => 'Long stay (automatic)', 'returning' => 'Returning guest (automatic)'];
 const PROMO_TYPES = ['percent' => 'Percent off', 'fixed' => 'Fixed amount off', 'free_nights' => 'Free nights (stay X, pay Y)'];
 
 function normalize_code(string $c): string { return strtoupper(preg_replace('/\s+/', '', $c)); }
@@ -35,6 +35,7 @@ function promo_check(array $promo, array $ctx): array
     if ($promo['kind'] === 'early_bird' && $lead < $t) return [0, 'Book at least ' . $t . ' days ahead.'];
     if ($promo['kind'] === 'last_minute' && $lead > $t) return [0, 'Only for stays within ' . $t . ' days.'];
     if ($promo['kind'] === 'long_stay' && $ctx['nights'] < $t) return [0, 'Only for stays of ' . $t . ' nights or more.'];
+    if ($promo['kind'] === 'returning' && !is_returning_guest((int)$promo['property_id'], (string)($ctx['email'] ?? ''), $today)) return [0, 'Only for guests who have stayed with us before.'];
     if ($promo['max_uses'] !== null && promo_used_count($promo) >= (int)$promo['max_uses']) return [0, 'This code has been fully used.'];
     if ($promo['max_uses_per_email'] !== null && ($ctx['email'] ?? '') !== '' && promo_used_count($promo, $ctx['email']) >= (int)$promo['max_uses_per_email']) return [0, 'You have already used this code.'];
     $types = $promo['room_type_ids'] ? array_map('intval', json_decode((string)$promo['room_type_ids'], true) ?: []) : null;
@@ -105,7 +106,7 @@ function promo_evaluate(array $p, array $ctx, ?string $code): array
 function promo_defs(array $roomTypes): array
 {
     return [
-        'kind' => ['label' => 'Type', 'type' => 'select', 'options' => PROMO_KINDS, 'required' => true],
+        'kind' => ['label' => 'Type', 'type' => 'select', 'options' => promo_kinds_for(tenant_id()), 'required' => true, 'help' => feature_on('returning_guests', tenant_id()) ? 'Returning guest: applied automatically when the guest\'s email had an earlier stay here that has ended.' : null],
         'code' => ['label' => 'Code', 'maxlen' => 40, 'placeholder' => 'SUMMER10', 'help' => 'Only for promo codes. Not case sensitive.'],
         'name' => ['label' => 'Name guests see', 'required' => true, 'maxlen' => 120, 'placeholder' => '10% off summer stays'],
         'discount_type' => ['label' => 'Discount', 'type' => 'select', 'options' => PROMO_TYPES, 'required' => true],

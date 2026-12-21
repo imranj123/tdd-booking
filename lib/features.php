@@ -25,6 +25,7 @@ const FEATURES = [
     'digital_checkin' => ['name' => 'Online check-in', 'about' => 'Guests give their arrival time and the names of everyone staying before they arrive. No ID documents. Names are deleted 30 days after check-out.'],
     'review_requests' => ['name' => 'Review requests', 'about' => 'After the stay, guests get a "Leave a review" button (after-stay email and booking page) that opens the property\'s own Google or TripAdvisor review link. Clicks are counted.'],
     'direct_perks' => ['name' => '"Best price here" badge', 'about' => 'Properties set their own badge text and up to four reasons to book direct (free breakfast, late check-out…), shown at the top of their booking page.'],
+    'returning_guests' => ['name' => 'Returning-guest offers', 'about' => 'A promotion kind applied automatically when the guest\'s email already had a stay at this property that has ended (never OTA or test bookings).'],
     'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];

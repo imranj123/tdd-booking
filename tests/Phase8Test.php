@@ -114,3 +114,43 @@ function test_direct_perks_settings_limit_lines_and_escape(): void
     assert_contains('Best &lt;b&gt;rate&lt;/b&gt;', $body);
     assert_contains('Free &lt;i&gt;tea&lt;/i&gt;', $body);
 }
+
+/* ---------- returning-guest offers ---------- */
+
+function test_returning_guest_offer_needs_an_ended_stay_here(): void
+{
+    [$a, $rt, $u] = p8_fixture('p8-rga', 'RGA');
+    [$b, $rtB, $uB] = p8_fixture('p8-rgb', 'RGB');
+    insert('promotions', ['property_id' => $a['id'], 'kind' => 'returning', 'name' => 'Welcome back', 'discount_type' => 'percent', 'value' => '10', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+    $rtRow = row('SELECT * FROM room_types WHERE id = ?', [$rt]);
+    $a = row('SELECT * FROM properties WHERE id = ?', [$a['id']]);
+    $price = fn(string $email) => price_booking($a, p8_days(30), p8_days(32), [['room_type' => $rtRow, 'adults' => 2, 'children' => 0]], ['email' => $email])['discount'];
+
+    // An ended stay at B (other property), a future stay at A and an OTA stay at A do not count.
+    $old = make_booking($b, $rtB, $uB, p8_days(-10), p8_days(-8), 'checked_out');
+    q('UPDATE bookings SET guest_email = ? WHERE id = ?', ['ana@example.com', $old]);
+    $fut = make_booking($a, $rt, $u, p8_days(5), p8_days(6));
+    q('UPDATE bookings SET guest_email = ? WHERE id = ?', ['ana@example.com', $fut]);
+    save_feature('returning_guests', 'on', []);
+    assert_eq('0.00', (string)$price('ana@example.com'), 'no ended stay here');
+    $ota = make_booking($a, $rt, $u, p8_days(-20), p8_days(-18), 'checked_out');
+    q("UPDATE bookings SET guest_email = ?, source = 'ota' WHERE id = ?", ['ana@example.com', $ota]);
+    assert_eq('0.00', (string)$price('ana@example.com'), 'OTA stay');
+
+    $real = make_booking($a, $rt, $u, p8_days(-6), p8_days(-4), 'checked_out');
+    q('UPDATE bookings SET guest_email = ? WHERE id = ?', ['ana@example.com', $real]);
+    assert_true((float)$price('ANA@example.com') > 0, 'returning guest gets the offer');
+    assert_eq('0.00', (string)$price('someone@example.com'), 'new guest');
+
+    save_feature('returning_guests', 'off', []);
+    assert_eq('0.00', (string)$price('ana@example.com'), 'feature off');
+}
+
+function test_returning_kind_offered_only_while_feature_on(): void
+{
+    [$a] = p8_fixture('p8-rgc', 'RGC');
+    act_as(owner_of($a), $a);
+    assert_true(!str_contains(http('GET', '/dashboard/promotions/new')['body'], 'Returning guest'), 'hidden while off');
+    save_feature('returning_guests', 'selected', [(int)$a['id']]);
+    assert_contains('Returning guest', http('GET', '/dashboard/promotions/new')['body']);
+}

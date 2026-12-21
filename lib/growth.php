@@ -95,3 +95,22 @@ function direct_perks(array $p): ?array
     if (!feature_on('direct_perks', (int)$p['id'])) return null;
     return [trim((string)($p['direct_badge'] ?? '')) ?: null, array_slice(direct_perk_lines($p['direct_perks'] ?? ''), 0, 4)];
 }
+
+/* ======================= Returning-guest offers (feature returning_guests) ======================= */
+
+/** Promotion kinds an owner can pick; "Returning guest" only while the feature is on (saved ones keep working only while it is on). */
+function promo_kinds_for(int $pid): array
+{
+    $k = PROMO_KINDS;
+    if (!feature_on('returning_guests', $pid)) unset($k['returning']);
+    return $k;
+}
+
+/** True when this email had a real stay at this property that has ended before $today. Bookings at other properties never count. */
+function is_returning_guest(int $pid, string $email, string $today): bool
+{
+    $email = mb_strtolower(trim($email));
+    if ($email === '' || !feature_on('returning_guests', $pid)) return false;
+    return (bool)val("SELECT 1 FROM bookings WHERE property_id = ? AND guest_email = ? AND is_test = 0 AND source <> 'ota'
+        AND status IN ('checked_out', 'confirmed', 'checked_in') AND check_out <= ? LIMIT 1", [$pid, $email, $today]);
+}
