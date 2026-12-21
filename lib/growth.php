@@ -271,3 +271,116 @@ function decide_payment_slip(array $b, array $slip, bool $accept, ?string $amoun
     log_activity($accept ? 'booking.slip_accepted' : 'booking.slip_rejected', ['property_id' => (int)$b['property_id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'slip' => (int)$slip['id']]]);
     return null;
 }
+
+/* ======================= Gift vouchers (feature gift_vouchers) ======================= */
+
+// The property sells a voucher and takes the money itself (cash, card machine or bank transfer). Isthoppu only keeps the code and
+// its balance. Using it on a booking records a 'gift_voucher' payment on that booking. No commission applies to the sale itself.
+const VOUCHER_PAID_BY = ['cash' => 'Cash', 'card' => 'Card', 'bank_transfer' => 'Bank transfer'];
+
+function voucher_code(): string
+{
+    $abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    $s = '';
+    for ($i = 0; $i < 10; $i++) $s .= $abc[random_int(0, strlen($abc) - 1)];
+    return 'GV-' . substr($s, 0, 5) . '-' . substr($s, 5);
+}
+
+function normalize_voucher_code(string $c): string { return strtoupper(preg_replace('/[^A-Za-z0-9-]/', '', trim($c))); }
+
+/** Creates an active voucher after the property has received the money. Returns [id, errors]. */
+function create_gift_voucher(array $p, array $in, ?int $userId): array
+{
+    $e = [];
+    $amount = trim((string)($in['amount'] ?? ''));
+    if (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount) || to_cents($amount) <= 0) $e['amount'] = 'Enter the voucher value.';
+    if (!isset(VOUCHER_PAID_BY[$in['paid_by'] ?? ''])) $e['paid_by'] = 'Choose how it was paid.';
+    foreach (['buyer_email', 'recipient_email'] as $f) if (trim((string)($in[$f] ?? '')) !== '' && !filter_var(trim($in[$f]), FILTER_VALIDATE_EMAIL)) $e[$f] = 'Enter a valid email or leave it empty.';
+    $exp = trim((string)($in['expires_on'] ?? ''));
+    if ($exp !== '' && (!valid_date($exp) || $exp <= property_today($p))) $e['expires_on'] = 'Choose a date in the future, or leave it empty.';
+    if ($e) return [null, $e];
+    $s = fn(string $f, int $n) => mb_substr(trim((string)($in[$f] ?? '')), 0, $n) ?: null;
+    for ($try = 0; $try < 5; $try++) {
+        try {
+            $id = insert('gift_vouchers', ['property_id' => $p['id'], 'code' => voucher_code(), 'amount' => from_cents(to_cents($amount)), 'balance' => from_cents(to_cents($amount)),
+                'currency' => $p['currency'], 'buyer_name' => $s('buyer_name', 150), 'buyer_email' => $s('buyer_email', 190) ? mb_strtolower($s('buyer_email', 190)) : null,
+                'recipient_name' => $s('recipient_name', 150), 'recipient_email' => $s('recipient_email', 190) ? mb_strtolower($s('recipient_email', 190)) : null,
+                'message' => $s('message', 500), 'paid_by' => $in['paid_by'], 'status' => 'active', 'expires_on' => $exp ?: null, 'created_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+            break;
+        } catch (PDOException $x) {
+            if ($try === 4 || !str_contains($x->getMessage(), 'uq_vouchers_code')) throw $x;
+        }
+    }
+    log_activity('voucher.created', ['property_id' => (int)$p['id'], 'entity_type' => 'gift_voucher', 'entity_id' => $id, 'meta' => ['amount' => from_cents(to_cents($amount)), 'paid_by' => $in['paid_by']]]);
+    return [$id, []];
+}
+
+/** Why a voucher can't be used now, or null. */
+function voucher_problem(array $p, ?array $v): ?string
+{
+    if (!$v) return 'No voucher has that code.';
+    if ($v['status'] !== 'active') return 'This voucher was cancelled.';
+    if ($v['expires_on'] && $v['expires_on'] < property_today($p)) return 'This voucher expired on ' . nice_date($v['expires_on']) . '.';
+    if (to_cents($v['balance']) <= 0) return 'This voucher has been used up.';
+    return null;
+}
+
+/**
+ * Uses a voucher on a booking: takes the smaller of the voucher balance, the amount asked and what is left to pay, records it as a
+ * 'gift_voucher' payment and lowers the balance, all in one transaction with the voucher row locked. Returns [amount used, error].
+ */
+function redeem_gift_voucher(array $p, array $b, string $code, ?string $want, ?int $userId): array
+{
+    if ((int)$b['property_id'] !== (int)$p['id']) throw new LogicException('Booking belongs to another property.');
+    if (!in_array($b['status'], ['pending', 'confirmed', 'checked_in', 'checked_out'], true) || $b['source'] === 'ota') return [null, 'Vouchers can\'t be used on this booking.'];
+    if ($b['currency'] !== $p['currency']) return [null, 'This booking is in another currency.'];
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $v = row('SELECT * FROM gift_vouchers WHERE property_id = ? AND code = ? FOR UPDATE', [$p['id'], normalize_voucher_code($code)]);
+        if ($err = voucher_problem($p, $v)) { $pdo->rollBack(); return [null, $err]; }
+        $bk = row('SELECT * FROM bookings WHERE id = ? AND property_id = ? FOR UPDATE', [$b['id'], $p['id']]);
+        $left = to_cents($bk['total']) - to_cents($bk['amount_paid']);
+        $use = min(to_cents($v['balance']), $left);
+        if ($want !== null && trim($want) !== '') {
+            if (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', trim($want)) || to_cents($want) <= 0) { $pdo->rollBack(); return [null, 'Enter a valid amount, or leave it empty to use as much as possible.']; }
+            $use = min($use, to_cents($want));
+        }
+        if ($use <= 0) { $pdo->rollBack(); return [null, 'Nothing is left to pay on this booking.']; }
+        $amt = from_cents($use);
+        $payId = insert('payments', ['property_id' => $p['id'], 'booking_id' => $bk['id'], 'provider' => 'manual', 'amount' => $amt, 'currency' => $bk['currency'],
+            'status' => 'success', 'method' => 'gift_voucher', 'note' => 'Gift voucher ' . $v['code'], 'recorded_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
+        $paid = from_cents(to_cents($bk['amount_paid']) + $use);
+        update_where('bookings', ['amount_paid' => $paid, 'payment_status' => payment_status_for($paid, $bk['deposit_due'], $bk['total']), 'updated_at' => now()], 'id = ? AND property_id = ?', [$bk['id'], $p['id']]);
+        update_where('gift_vouchers', ['balance' => from_cents(to_cents($v['balance']) - $use), 'updated_at' => now()], 'id = ? AND property_id = ?', [$v['id'], $p['id']]);
+        insert('gift_voucher_uses', ['property_id' => $p['id'], 'voucher_id' => $v['id'], 'booking_id' => $bk['id'], 'payment_id' => $payId, 'amount' => $amt, 'used_by' => $userId, 'created_at' => now()]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    log_activity('voucher.used', ['property_id' => (int)$p['id'], 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'voucher' => (int)$v['id'], 'amount' => $amt]]);
+    return [$amt, null];
+}
+
+/** Emails the voucher to the recipient (else the buyer). Returns the address used or null. */
+function send_gift_voucher(array $p, array $v): ?string
+{
+    $to = $v['recipient_email'] ?: $v['buyer_email'];
+    if (!$to) return null;
+    $c1 = h($p['primary_color'] ?: '#0B4D3B');
+    $html = '<div style="background:#F8F1E3;padding:24px;font-family:Arial,sans-serif;color:#1E1E1E"><div style="max-width:560px;margin:auto;background:#fff;border-radius:16px;overflow:hidden">'
+        . '<div style="background:' . $c1 . ';color:#fff;padding:20px 24px;font-size:18px">' . h($p['name']) . '</div><div style="padding:24px">'
+        . '<h1 style="font-size:20px;margin:0 0 12px">' . h(t('A gift voucher for you')) . '</h1>'
+        . ($v['recipient_name'] ? '<p>' . h(t('Hello {name},', ['name' => $v['recipient_name']])) . '</p>' : '')
+        . ($v['message'] ? '<p style="white-space:pre-line;border-left:3px solid #D9B37A;padding-left:12px">' . h($v['message']) . '</p>' : '')
+        . ($v['buyer_name'] ? '<p>' . h(t('From {name}', ['name' => $v['buyer_name']])) . '</p>' : '')
+        . '<p style="font-size:28px;margin:18px 0 4px">' . h(money($v['balance'], $v['currency'])) . '</p>'
+        . '<p style="font-size:20px;letter-spacing:2px;margin:0 0 14px"><b>' . h($v['code']) . '</b></p>'
+        . '<p>' . h(t('To use it, book at {url} and tell us the code, or give it when you contact us.', ['url' => guest_url($p, '/')])) . '</p>'
+        . ($v['expires_on'] ? '<p style="color:#55524B">' . h(t('Valid until {date}.', ['date' => nice_date($v['expires_on'])])) . '</p>' : '')
+        . '</div></div></div>';
+    queue_email($p, null, $to, 'gift_voucher', t('Your gift voucher for {property}', ['property' => $p['name']]), $html, ['reply_to' => property_contact_email($p)]);
+    log_activity('voucher.sent', ['property_id' => (int)$p['id'], 'entity_type' => 'gift_voucher', 'entity_id' => (int)$v['id'], 'meta' => []]);
+    return $to;
+}

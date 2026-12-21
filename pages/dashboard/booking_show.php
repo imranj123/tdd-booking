@@ -50,6 +50,11 @@ if (is_post()) {
                 else { $log('addon.order_decided', ['order' => (int)$o['id'], 'accepted' => $do === 'order_accept']); flash($do === 'order_accept' ? 'Extra added. The booking total went up; collect it with the balance.' : 'Request declined.'); }
             }
             break;
+        case 'voucher':
+            if (!feature_on('gift_vouchers', $pid)) break;
+            [$used, $verr] = redeem_gift_voucher($p, $b, post('code'), post('amount') ?: null, $uid);
+            $verr ? flash($verr, 'err') : flash('Voucher used: ' . money($used, $b['currency']) . ' recorded as paid.');
+            break;
         case 'slip_accept':
         case 'slip_reject':
             if (!feature_on('payment_slips', $pid)) break;
@@ -85,7 +90,7 @@ if (is_post()) {
             $amount = post('amount');
             $method = post('method');
             if (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount) || to_cents($amount) <= 0) { flash('Enter the amount received.', 'err'); break; }
-            if (!isset(MANUAL_PAYMENT_METHODS[$method])) { flash('Choose how it was paid.', 'err'); break; }
+            if (!isset(MANUAL_ENTRY_METHODS[$method])) { flash('Choose how it was paid.', 'err'); break; }
             record_payment($b, from_cents(to_cents($amount)), $method, mb_substr(post('note'), 0, 255) ?: null, $uid);
             flash('Payment recorded.');
             break;
@@ -270,10 +275,18 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
       <?= csrf_field() ?><input type="hidden" name="do" value="payment">
       <h3>Record a payment</h3>
       <?= field('amount', ['label' => 'Amount (' . $b['currency'] . ')', 'required' => true], to_cents($balance) > 0 ? $balance : '') ?>
-      <?= field('method', ['label' => 'Paid by', 'type' => 'select', 'options' => MANUAL_PAYMENT_METHODS], 'cash') ?>
+      <?= field('method', ['label' => 'Paid by', 'type' => 'select', 'options' => MANUAL_ENTRY_METHODS], 'cash') ?>
       <?= field('note', ['label' => 'Note', 'maxlen' => 255], '') ?>
       <button class="btn" type="submit">Record payment</button>
     </form>
+    <?php endif; ?>
+    <?php if ($manage && feature_on('gift_vouchers', $pid) && to_cents($b['total']) > to_cents($b['amount_paid']) && $b['source'] !== 'ota'): ?>
+    <details class="policy"><summary>Use a gift voucher</summary>
+    <form method="post" action="<?= h($self) ?>" class="form"><?= csrf_field() ?><input type="hidden" name="do" value="voucher">
+      <div class="grid-2"><?= field('code', ['label' => 'Voucher code', 'required' => true, 'maxlen' => 20, 'placeholder' => 'GV-XXXXX-XXXXX'], '') ?>
+      <?= field('amount', ['label' => 'Amount to use', 'help' => 'Empty = as much as the voucher and the balance allow.'], '') ?></div>
+      <button class="btn" type="submit">Use voucher</button>
+    </form></details>
     <?php endif; ?>
     <?php if ($manage && can('bookings.override') && ($canRefund = refundable_payments($b))): $first = reset($canRefund); ?>
     <details class="policy"><summary>Record a refund</summary>

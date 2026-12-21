@@ -48,6 +48,7 @@ function dashboard_nav(): array
     $guestNav = [];
     if (can('bookings.manage') && feature_on('guest_crm', tenant_id())) $guestNav[] = ['/dashboard/guests', 'Guests', 'users'];
     if (can('bookings.manage') && feature_on('enquiries', tenant_id())) $guestNav[] = ['/dashboard/enquiries', 'Enquiries', 'list'];
+    if (can('bookings.manage') && feature_on('gift_vouchers', tenant_id())) $guestNav[] = ['/dashboard/vouchers', 'Gift vouchers', 'list'];
     if (can('housekeeping.view') && feature_on('housekeeping', tenant_id())) $guestNav[] = ['/dashboard/housekeeping', 'Housekeeping', 'bed'];
     if (can('support.use') && feature_on('support_tickets', tenant_id())) $account[] = ['/dashboard/support', 'Support', 'activity'];
     return [

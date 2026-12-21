@@ -23,7 +23,7 @@ const TENANT_TABLES = ['property_domains', 'property_payment_gateways', 'propert
     'reconciliation_items', 'commission_disputes', 'dispute_messages', 'statement_payments', 'onboarding_progress', 'booking_pace_daily',
     'guests', 'guest_notes', 'guest_message_settings', 'guest_message_log', 'enquiries', 'quotes',
     'booking_change_requests', 'booking_revisions', 'housekeeping_tasks', 'maintenance_issues', 'support_tickets', 'support_messages',
-    'addon_orders', 'channel_mappings', 'channel_outbox', 'guest_registrations', 'registration_guests', 'payment_slips'];
+    'addon_orders', 'channel_mappings', 'channel_outbox', 'guest_registrations', 'registration_guests', 'payment_slips', 'gift_vouchers', 'gift_voucher_uses'];
 
 /* ---------- Host / tenant resolution ---------- */
 

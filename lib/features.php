@@ -29,6 +29,7 @@ const FEATURES = [
     'price_suggestions' => ['name' => 'Price suggestions', 'about' => 'Rates → Suggestions: for the next 8 weeks, how full each room type is and a suggested price up or down. Suggestions only; rates never change by themselves.'],
     'experiences' => ['name' => 'Experiences and transfers', 'about' => 'Add-ons can be shown as Experiences or Transfers and carry a supplier contact; the add-on schedule shows the supplier with a ready email. Guests still pay the property; it settles with its suppliers.'],
     'payment_slips' => ['name' => 'Bank transfer slips', 'about' => 'Guests who chose bank transfer upload a photo or PDF of their slip on their booking page. Staff check their own bank and accept it (records the payment) or decline it. Files are private.'],
+    'gift_vouchers' => ['name' => 'Gift vouchers', 'about' => 'Properties sell vouchers (they take the money themselves), email them with a code, and use them on bookings as a payment. Balance and expiry are tracked.'],
     'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];

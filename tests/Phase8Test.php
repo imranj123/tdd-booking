@@ -314,3 +314,59 @@ function test_staff_accept_records_payment_once_and_other_property_cannot_see():
     http('POST', '/dashboard/bookings/' . $b['id'], ['do' => 'slip_reject', 'slip' => $sid]);
     assert_eq('accepted', val('SELECT status FROM payment_slips WHERE id = ?', [$sid]), 'other property cannot decide');
 }
+
+/* ---------- gift vouchers ---------- */
+
+function test_voucher_sell_use_partly_and_never_overpay(): void
+{
+    [$p, $rt, $u] = p8_fixture('p8-gv', 'PGV');
+    save_feature('gift_vouchers', 'on', []);
+    $p = row('SELECT * FROM properties WHERE id = ?', [$p['id']]);
+    [$vid, $e] = create_gift_voucher($p, ['amount' => '0', 'paid_by' => 'cash'], null);
+    assert_eq(null, $vid);
+    [$vid] = create_gift_voucher($p, ['amount' => '30000', 'paid_by' => 'bank_transfer', 'recipient_email' => 'friend@example.com', 'expires_on' => p8_days(100)], null);
+    $v = row('SELECT * FROM gift_vouchers WHERE id = ?', [$vid]);
+    assert_true((bool)preg_match('/^GV-[A-Z0-9]{5}-[A-Z0-9]{5}$/', $v['code']), 'code shape');
+
+    $bid = p8_booking($p, $rt, $u, p8_days(10), p8_days(12));
+    q("UPDATE bookings SET total = '20000.00', amount_paid = '5000.00', currency = ? WHERE id = ?", [$p['currency'], $bid]);
+    $b = row('SELECT * FROM bookings WHERE id = ?', [$bid]);
+    [$used, $err] = redeem_gift_voucher($p, $b, strtolower($v['code']), null, null);
+    assert_eq(null, $err);
+    assert_eq('15000.00', (string)$used, 'only what is left to pay');
+    assert_eq('20000.00', (string)val('SELECT amount_paid FROM bookings WHERE id = ?', [$bid]));
+    assert_eq('15000.00', (string)val('SELECT balance FROM gift_vouchers WHERE id = ?', [$vid]));
+    [, $err] = redeem_gift_voucher($p, row('SELECT * FROM bookings WHERE id = ?', [$bid]), $v['code'], null, null);
+    assert_contains('Nothing is left', (string)$err);
+    assert_eq('15000.00', (string)val('SELECT balance FROM gift_vouchers WHERE id = ?', [$vid]), 'balance unchanged');
+
+    q('UPDATE gift_vouchers SET expires_on = ? WHERE id = ?', [p8_days(-1), $vid]);
+    $b2 = p8_booking($p, $rt, $u, p8_days(30), p8_days(31));
+    q("UPDATE bookings SET total = '5000.00', currency = ? WHERE id = ?", [$p['currency'], $b2]);
+    [, $err] = redeem_gift_voucher($p, row('SELECT * FROM bookings WHERE id = ?', [$b2]), $v['code'], null, null);
+    assert_contains('expired', (string)$err);
+}
+
+function test_voucher_codes_stay_inside_their_property(): void
+{
+    [$a, $rtA, $uA] = p8_fixture('p8-gva', 'PGA');
+    [$b, $rtB, $uB] = p8_fixture('p8-gvb', 'PGB');
+    save_feature('gift_vouchers', 'on', []);
+    $a = row('SELECT * FROM properties WHERE id = ?', [$a['id']]);
+    $b = row('SELECT * FROM properties WHERE id = ?', [$b['id']]);
+    [$vid] = create_gift_voucher($a, ['amount' => '10000', 'paid_by' => 'cash'], null);
+    $code = val('SELECT code FROM gift_vouchers WHERE id = ?', [$vid]);
+    $bk = p8_booking($b, $rtB, $uB, p8_days(10), p8_days(11));
+    q("UPDATE bookings SET total = '5000.00', currency = ? WHERE id = ?", [$b['currency'], $bk]);
+    [, $err] = redeem_gift_voucher($b, row('SELECT * FROM bookings WHERE id = ?', [$bk]), $code, null, null);
+    assert_contains('No voucher', (string)$err);
+    act_as(owner_of($b), $b);
+    assert_status(404, http('GET', '/dashboard/vouchers/' . $vid));
+    assert_true(!str_contains(http('GET', '/dashboard/vouchers')['body'], (string)$code), 'not in B list');
+    act_as(owner_of($a), $a);
+    $page = http('POST', '/dashboard/vouchers/new', ['amount' => '2500', 'paid_by' => 'cash', 'recipient_email' => 'gift@example.com', 'send' => '1']);
+    assert_status(302, $page);
+    assert_eq(1, (int)val("SELECT COUNT(*) FROM email_log WHERE property_id = ? AND template = 'gift_voucher' AND to_email = 'gift@example.com'", [$a['id']]));
+    $form = http('GET', '/dashboard/bookings/' . p8_booking($a, $rtA, $uA, p8_days(40), p8_days(41)))['body'];
+    assert_true(!str_contains($form, '<option value="gift_voucher"'), 'not a hand-typed method');
+}

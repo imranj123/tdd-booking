@@ -92,6 +92,8 @@ const ACTIVITY_GROUPS = [
         'payment.succeeded' => 'Online payment received', 'payment.declined' => 'Online payment declined', 'payment.failed' => 'Online payment failed', 'payment.amount_mismatch' => 'Payment for a wrong amount',
         'payment.conflict' => 'Payment conflict', 'payment.chargeback' => 'Chargeback', 'payment.recovered' => 'Interrupted payment finished',
         'payment.cancelled_by_guest' => 'Guest cancelled at payment', 'payment_check.resolved' => 'Payment check closed', 'payment.checkout_failed' => 'Payment page could not open',
+        'booking.slip_uploaded' => 'Guest sent a bank slip', 'booking.slip_accepted' => 'Bank slip accepted', 'booking.slip_rejected' => 'Bank slip not accepted',
+        'voucher.created' => 'Gift voucher sold', 'voucher.sent' => 'Gift voucher emailed', 'voucher.used' => 'Gift voucher used', 'voucher.cancelled' => 'Gift voucher cancelled',
     ]],
     'rates' => ['name' => 'Rooms, rates & calendar', 'actions' => [
         'rates.base_changed' => 'Base rates changed', 'rates.season_created' => 'Season added', 'rates.season_updated' => 'Season changed', 'rates.season_deleted' => 'Season deleted',

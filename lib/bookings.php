@@ -7,7 +7,9 @@ declare(strict_types=1);
 const BOOKING_STATUS_LABELS = ['pending' => 'Pending', 'confirmed' => 'Confirmed', 'cancelled' => 'Cancelled', 'checked_in' => 'Checked in',
     'checked_out' => 'Checked out', 'no_show' => 'No-show', 'expired' => 'Expired', 'payment_conflict' => 'Payment conflict'];
 const PAYMENT_STATUS_LABELS = ['unpaid' => 'Unpaid', 'deposit_paid' => 'Deposit paid', 'paid' => 'Paid', 'refunded' => 'Refunded'];
-const MANUAL_PAYMENT_METHODS = ['cash' => 'Cash', 'card' => 'Card', 'bank_transfer' => 'Bank transfer'];
+const MANUAL_PAYMENT_METHODS = ['cash' => 'Cash', 'card' => 'Card', 'bank_transfer' => 'Bank transfer', 'gift_voucher' => 'Gift voucher'];
+// Gift voucher payments are only made by redeem_gift_voucher(), never typed in by hand.
+const MANUAL_ENTRY_METHODS = ['cash' => 'Cash', 'card' => 'Card', 'bank_transfer' => 'Bank transfer'];
 const DEFAULT_APPROVAL_HOURS = 24;
 const BOOKING_SOURCES = ['website' => 'Website', 'manual' => 'Manual', 'ota' => 'OTA'];
 
