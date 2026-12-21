@@ -660,9 +660,11 @@ if (!$hasSearch) {
     $cats = array_values(array_unique(array_filter(array_column($photos, 'category')))); ?>
   <section class="g-hero">
     <div class="g-hero-text">
-      <span class="pill"><?= $T('Book direct · best rate') ?></span>
+      <?php $direct = direct_perks($p); ?>
+      <span class="pill"><?= $direct && $direct[0] ? h($direct[0]) : $T('Book direct · best rate') ?></span>
       <h1><?= h($p['name']) ?></h1>
       <p class="lead"><?= h($tagline) ?></p>
+      <?php if ($direct && $direct[1]): ?><ul class="direct-perks" aria-label="<?= $T('Why book direct') ?>"><?php foreach ($direct[1] as $perk): ?><li><?= icon('check') ?><?= h($perk) ?></li><?php endforeach; ?></ul><?php endif; ?>
     </div>
     <?php if ($photos): ?><div class="g-hero-img"><?= $img($photos[0], '(min-width: 900px) 55vw, 100vw', false, $p['name']) ?></div><?php endif; ?>
   </section>

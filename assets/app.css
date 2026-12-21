@@ -543,3 +543,6 @@ main.public { max-width: 1120px; padding-top: 18px; }
 .setup-do{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}@media(max-width:600px){.setup-list li{grid-template-columns:24px 1fr}.setup-do{grid-column:2;justify-content:flex-start}}
 .setup-next h2{font-size:clamp(24px,3vw,34px);margin:10px 0 6px}.setup-next .hero-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.enquiry-form{margin-top:18px}
+.direct-perks { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.direct-perks li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--pill); background: rgba(255,255,255,.8); border: 1px solid var(--line); font-size: 14px; }
+.direct-perks svg { width: 16px; height: 16px; color: var(--brand); }

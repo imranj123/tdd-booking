@@ -86,3 +86,31 @@ function test_review_settings_validate_link_and_stay_per_property(): void
     act_as(owner_of($b), $b);
     assert_status(404, http('GET', '/dashboard/settings/growth'), 'not switched on for B');
 }
+
+/* ---------- "Best price here" badge ---------- */
+
+function test_direct_badge_and_perks_show_only_when_on_and_per_property(): void
+{
+    [$a] = p8_fixture('p8-dpa', 'PDA');
+    [$b] = p8_fixture('p8-dpb', 'PDB');
+    q('UPDATE properties SET direct_badge = ?, direct_perks = ? WHERE id IN (?, ?)', ['Lowest price here', "Free breakfast\nLate check-out", $a['id'], $b['id']]);
+    assert_true(!str_contains(http('GET', '/p8-dpa')['body'], 'Free breakfast'), 'feature off');
+    save_feature('direct_perks', 'selected', [(int)$a['id']]);
+    $body = http('GET', '/p8-dpa')['body'];
+    assert_contains('Lowest price here', $body);
+    assert_contains('Free breakfast', $body);
+    assert_true(!str_contains(http('GET', '/p8-dpb')['body'], 'Free breakfast'), 'B not switched on');
+}
+
+function test_direct_perks_settings_limit_lines_and_escape(): void
+{
+    [$a] = p8_fixture('p8-dpc', 'PDC');
+    save_feature('direct_perks', 'on', []);
+    act_as(owner_of($a), $a);
+    $bad = http('POST', '/dashboard/settings/growth', ['direct_badge' => '', 'direct_perks' => "a\nb\nc\nd\ne"]);
+    assert_contains('Up to four lines', $bad['body']);
+    http('POST', '/dashboard/settings/growth', ['direct_badge' => 'Best <b>rate</b>', 'direct_perks' => "Free <i>tea</i>"]);
+    $body = http('GET', '/p8-dpc')['body'];
+    assert_contains('Best &lt;b&gt;rate&lt;/b&gt;', $body);
+    assert_contains('Free &lt;i&gt;tea&lt;/i&gt;', $body);
+}

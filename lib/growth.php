@@ -10,7 +10,7 @@ function growth_settings_on(int $pid): bool
     return false;
 }
 
-const GROWTH_SETTING_FEATURES = ['review_requests'];
+const GROWTH_SETTING_FEATURES = ['review_requests', 'direct_perks'];
 
 /* ======================= Review requests (feature review_requests) ======================= */
 
@@ -66,6 +66,10 @@ function growth_setting_fields(int $pid): array
         $f['review_url'] = ['label' => 'Review link', 'maxlen' => 255, 'placeholder' => 'https://g.page/r/…/review',
             'help' => 'Google: Google Business Profile → "Ask for reviews" → copy the link. TripAdvisor or another site works too. Must start with https://.'];
     }
+    if (feature_on('direct_perks', $pid)) {
+        $f['direct_badge'] = ['label' => 'Badge text', 'maxlen' => 60, 'placeholder' => 'Book direct · best rate', 'help' => 'Shown at the top of your booking page. Leave empty for "Book direct · best rate" in the guest\'s language. Only promise a better price if it is true.'];
+        $f['direct_perks'] = ['label' => 'Reasons to book direct', 'type' => 'textarea', 'rows' => 4, 'maxlen' => 400, 'placeholder' => "Free breakfast\nLate check-out when available\nNo booking fees", 'help' => 'One per line, up to four. Shown as written.'];
+    }
     return $f;
 }
 
@@ -73,5 +77,21 @@ function validate_growth_settings(array $v, array $fields): array
 {
     $e = [];
     if (isset($fields['review_url']) && $v['review_url'] !== '' && !valid_review_url($v['review_url'])) $e['review_url'] = 'Paste the full link, starting with https://.';
+    if (isset($fields['direct_perks']) && count(direct_perk_lines($v['direct_perks'])) > 4) $e['direct_perks'] = 'Up to four lines.';
+    if (isset($fields['direct_perks']) && max(array_map('mb_strlen', direct_perk_lines($v['direct_perks']) ?: [''])) > 80) $e['direct_perks'] = 'Keep each line under 80 characters.';
     return $e;
+}
+
+/* ======================= "Best price here" badge (feature direct_perks) ======================= */
+
+function direct_perk_lines(?string $text): array
+{
+    return array_values(array_filter(array_map('trim', preg_split('/\R/', (string)$text)), fn($x) => $x !== ''));
+}
+
+/** [badge text or null for the default, perks] when the feature is on; null when off. */
+function direct_perks(array $p): ?array
+{
+    if (!feature_on('direct_perks', (int)$p['id'])) return null;
+    return [trim((string)($p['direct_badge'] ?? '')) ?: null, array_slice(direct_perk_lines($p['direct_perks'] ?? ''), 0, 4)];
 }
