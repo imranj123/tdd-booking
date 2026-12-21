@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-const TDD_COLOR = '#0E4A2F';
-const TDD_ACCENT = '#D4F26A';
+const TDD_COLOR = '#0B4D3B';
+const TDD_ACCENT = '#D9B37A';
 
 function icon(string $name): string
 {
@@ -75,9 +75,9 @@ function layout_start(string $title, array $o = []): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= h(!empty($o['full_title']) ? $title : $title . ' · ' . ($p['name'] ?? BRAND)) ?></title>
 <?= $o['head'] ?? '' ?>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/app.css?v=12">
+<link rel="preload" href="/assets/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/poppins-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/app.css?v=13">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
 <script src="/assets/app.js?v=5" defer></script>
 </head>

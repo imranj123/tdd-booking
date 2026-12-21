@@ -61,13 +61,13 @@ front_desk can't change settings, payments or team. Only owners manage the team.
 - Any new dashboard feature needs a tenant-isolation test (user of property A can't read/change B).
 
 ## Design
-Theme for every screen, including the future guest booking pages:
-- Deep forest green `#0E4A2F` (primary, headers), lime `#D4F26A` (accent: main call-to-action, active nav pill),
-  pale green surfaces `#F4F7F1` / `#EAF2E3`, white rounded cards (18px radius), pill-shaped buttons, tabs and badges.
-- Plus Jakarta Sans; headings heavy (800) with tight letter-spacing.
-- Elegant layout: misty cream-to-green page background, frosted sidebar with grouped labels and a profile card at the
-  bottom, one floating white panel (34px radius) for the content, `.hero-card` with contour lines for overview pages.
-- Mobile-first. A property's own `primary_color`/`secondary_color` replace the green/lime on its dashboard header
+Matches the isthoppu.lk website (its tokens are in isthoppu-site/assets/css/site.css):
+- Deep green `#0B4D3B` (primary, headers; dark `#083A2D`), gold `#D9B37A` accent (main call-to-action, active states),
+  ivory page `#F8F1E3`, ivory-dark `#EFE5D0` and green-tint `#E4ECE4` surfaces, ink `#1E1E1E`, muted `#55524B`.
+- Poppins 400/500 only, self-hosted in `assets/fonts/` (no Google Fonts; CSP `font-src 'self'`). Headings 500, never heavy.
+- Corners: 10px for buttons, inputs, tabs and badges (`--pill`), 16px for cards (`--r`). Flat ivory background.
+- Variable names in app.css are kept (`--lime` now holds gold, `--mint` ivory-dark) so the rules didn't need rewriting.
+- Mobile-first. A property's own `primary_color`/`secondary_color` replace the green/gold on its dashboard header
   and its public pages.
 
 ## Inventory, rates and calendar (Session 2)

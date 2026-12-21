@@ -27,9 +27,9 @@ function send_mail(string $to, string $subject, string $html, array $opts = []):
 
 function mail_layout(string $title, string $bodyHtml, ?string $button = null, ?string $url = null): string
 {
-    $btn = $button && $url ? '<p style="margin:28px 0"><a href="' . h($url) . '" style="background:#0E4A2F;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">' . h($button) . '</a></p><p style="color:#6b7280;font-size:13px">Or paste this link into your browser:<br>' . h($url) . '</p>' : '';
+    $btn = $button && $url ? '<p style="margin:28px 0"><a href="' . h($url) . '" style="background:#0B4D3B;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">' . h($button) . '</a></p><p style="color:#6b7280;font-size:13px">Or paste this link into your browser:<br>' . h($url) . '</p>' : '';
     return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;line-height:1.55">'
-        . '<p style="font-weight:700;color:#0E4A2F;margin:0 0 20px">' . BRAND . '</p><h1 style="font-size:20px;margin:0 0 12px">' . h($title) . '</h1>'
+        . '<p style="font-weight:700;color:#0B4D3B;margin:0 0 20px">' . BRAND . '</p><h1 style="font-size:20px;margin:0 0 12px">' . h($title) . '</h1>'
         . $bodyHtml . $btn . '<p style="color:#9ca3af;font-size:12px;margin-top:32px">' . BRAND . ' by The Difference Digital</p></div>';
 }
 
