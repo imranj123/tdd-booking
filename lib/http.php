@@ -216,7 +216,7 @@ function handle_request(): void
         if (preg_match('#^/media/logo/(\d+)$#', $path, $m) && (int)$m[1] === (int)$p['id']) { run_page('media_logo', ['id' => $m[1]]); return; }
         if (preg_match(route_regex('/media/photos/{pid}/{file}'), $path, $m) && (int)$m['pid'] === (int)$p['id']) { run_page('media_photo', ['pid' => $m['pid'], 'file' => $m['file']]); return; }
         if ($path === '/robots.txt') throw new Halt(200, robots_txt($p), ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
-        if (!preg_match('#^/(details|extras|enquiry|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage|quote|unsubscribe|thanks)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
+        if (!preg_match('#^/(details|extras|enquiry|embed-check|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage|quote|unsubscribe|thanks)/[a-f0-9]{48}(?:/voucher)?)?$#', $path, $m)) abort(404);
         run_page('public/booking', ['property' => $p, 'base' => '', 'sub' => $m[1] ?? '']);
         return;
     }
@@ -255,7 +255,7 @@ function handle_request(): void
     }
 
     // 3. booking.thedifferencedigital.com/{slug} → property's public booking page.
-    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|enquiry|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage|quote|unsubscribe|thanks)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]) ?? property_preview($m[1]))) {
+    if (preg_match('#^/([a-z0-9-]+)(?:/(details|extras|enquiry|embed-check|sitemap\.xml|rooms/[a-z0-9-]+|(?:review|payment|status|cancel|manage|quote|unsubscribe|thanks)/[a-f0-9]{48}(?:/voucher)?))?$#', $path, $m) && ($p = property_for_slug($m[1]) ?? property_preview($m[1]))) {
         run_page('public/booking', ['property' => $p, 'base' => '/' . $m[1], 'sub' => $m[2] ?? '']);
         return;
     }
@@ -294,6 +294,16 @@ function start_web_session(): void
     ini_set('session.use_strict_mode', '1');
     ini_set('session.gc_maxlifetime', (string)(60 * 60 * 12));
     session_save_path(storage_path('sessions'));
+    if ($secure && is_embedded_request()) {
+        // Booking pop-up on another website: its own cookie, sent in iframes (SameSite=None) and kept per website (Partitioned).
+        ini_set('session.use_cookies', '0');
+        session_name('tddembed');
+        $id = (string)($_COOKIE['tddembed'] ?? '');
+        if (preg_match('/^[A-Za-z0-9,-]{22,128}$/', $id) && is_file(storage_path('sessions') . '/sess_' . $id)) session_id($id);
+        session_start();
+        header('Set-Cookie: tddembed=' . session_id() . '; Path=/; Secure; HttpOnly; SameSite=None; Partitioned', false);
+        return;
+    }
     session_name('tddbook');
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Lax']);
     session_start();
@@ -309,5 +319,9 @@ function security_headers(): array
         'Cache-Control' => 'no-store',
     ];
     if (!is_production()) $h['X-Robots-Tag'] = 'noindex, nofollow';
+    if (!empty($GLOBALS['__frame_ok'])) { // a booking page inside the widget pop-up (embed_allowed)
+        unset($h['X-Frame-Options']);
+        $h['Content-Security-Policy'] = str_replace("frame-ancestors 'none'", 'frame-ancestors *', $h['Content-Security-Policy']);
+    }
     return $h;
 }

@@ -240,4 +240,29 @@
     });
     form.addEventListener('submit', function () { form.classList.add('saving'); });
   });
+  // Inside the widget's booking pop-up (see lib/growth.php): tell the widget we loaded, and check that our pop-up
+  // cookie comes back. If the browser blocks it, bookings can't work in the pop-up, so offer a new tab instead.
+  var emb = document.body.dataset.embed;
+  if (emb && window.parent !== window) {
+    var ping = function (kind) { try { window.parent.postMessage({ isthoppu: kind }, '*'); } catch (e) {} };
+    ping('ready');
+    var check = document.body.dataset.embedCheck;
+    if (check) {
+      fetch(check, { headers: { 'X-Isthoppu-Embed': '1' }, credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && d.ok) return;
+          var parts = emb.split('|');
+          var box = document.createElement('div');
+          box.className = 'embed-fallback';
+          var p = document.createElement('p'); p.textContent = parts[0];
+          var a = document.createElement('a'); a.className = 'btn accent lg'; a.target = '_blank'; a.rel = 'noopener';
+          a.href = location.href; a.textContent = parts[1];
+          a.addEventListener('click', function () { ping('newtab'); });
+          box.appendChild(p); box.appendChild(a);
+          document.body.appendChild(box);
+          ping('blocked');
+        }).catch(function () {});
+    }
+  }
 })();

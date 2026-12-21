@@ -341,4 +341,12 @@ return array (
   'This booking can\'t be changed online. Please contact us.' => 'Это бронирование нельзя изменить онлайн. Пожалуйста, свяжитесь с нами.',
   'You already asked for a change. Please wait for the answer.' => 'Вы уже запросили изменение. Пожалуйста, дождитесь ответа.',
   'Choose new dates or a new number of guests.' => 'Выберите новые даты или другое число гостей.',
+  'The secure payment page opens in this window, outside the booking box.' => 'Защищённая страница оплаты откроется в этом окне, вне окна бронирования.',
+  'Continue to secure payment' => 'Перейти к защищённой оплате',
+  'Continue to payment' => 'Перейти к оплате',
+  'Your browser opens bookings in a new tab.' => 'Ваш браузер открывает бронирование в новой вкладке.',
+  'Continue in a new tab' => 'Продолжить в новой вкладке',
+  'Close' => 'Закрыть',
+  'Loading…' => 'Загрузка…',
+  'Taking a while?' => 'Долго загружается?',
 );

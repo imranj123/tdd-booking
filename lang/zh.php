@@ -341,4 +341,12 @@ return array (
   'This booking can\'t be changed online. Please contact us.' => '此预订无法在线更改，请联系我们。',
   'You already asked for a change. Please wait for the answer.' => '您已提交过更改请求，请等待回复。',
   'Choose new dates or a new number of guests.' => '请选择新的日期或人数。',
+  'The secure payment page opens in this window, outside the booking box.' => '安全付款页面将在此窗口中打开，位于预订框之外。',
+  'Continue to secure payment' => '继续安全付款',
+  'Continue to payment' => '继续付款',
+  'Your browser opens bookings in a new tab.' => '您的浏览器会在新标签页中打开预订。',
+  'Continue in a new tab' => '在新标签页中继续',
+  'Close' => '关闭',
+  'Loading…' => '加载中…',
+  'Taking a while?' => '加载时间较长？',
 );

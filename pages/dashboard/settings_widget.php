@@ -23,6 +23,13 @@ settings_tabs('/dashboard/settings/widget');
   <p class="muted small">A single "Book now" button. Change <code>data-label</code> for different text. Add <code>data-target="_blank"</code> to open in a new tab.</p>
   <div class="copy-row"><input type="text" readonly value="<?= h($button) ?>" aria-label="Button snippet"><button type="button" class="btn sm" data-copy>Copy</button></div>
 </section>
+<?php if (feature_on('widget_popup', (int)$p['id'])): $popup = '<script src="' . $src . '" data-property="' . $p['slug'] . '" data-target="popup" async></script>'; ?>
+<section class="card">
+  <h2>Booking pop-up</h2>
+  <p class="muted small">The search bar opens your booking page in a pop-up on top of your own website, so guests never leave it. Add <code>data-mode="button"</code> for a button instead. Payment opens in the full window, because payment pages can't run inside a pop-up. Browsers that block pop-up bookings (some Safari settings) offer the guest a new tab instead.</p>
+  <div class="copy-row"><input type="text" readonly value="<?= h($popup) ?>" aria-label="Pop-up snippet"><button type="button" class="btn sm" data-copy>Copy</button></div>
+</section>
+<?php endif; ?>
 <section class="card">
   <h2>WordPress plugin</h2>
   <p class="muted small">For WordPress sites: install the plugin once, then add the search bar, a button or a link with a shortcode. No code to paste.</p>

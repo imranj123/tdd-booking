@@ -11,6 +11,10 @@ $base = $params['base'];
 $sub = $params['sub'];
 $pid = (int)$p['id'];
 $cur = $p['currency'];
+$embed = embed_allowed($p); // inside the widget pop-up on the property's website
+if ($embed) { $_SESSION['embed_ok'] = 1; $GLOBALS['__embed_check'] = $base . '/embed-check'; }
+// The pop-up asks this once: did our pop-up cookie come back? If not (the browser blocks it), it offers a new tab.
+if ($sub === 'embed-check') throw new Halt(200, e_json(['ok' => !empty($_SESSION['embed_ok'])]), ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store']);
 
 // Language and display currency: ?lang= / ?cur= (remembered in a cookie) → cookie → browser.
 $accept = (string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
@@ -428,7 +432,8 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
   <section class="card g-main narrow">
     <h1 class="g-title"><?= $T('Taking you to PayHere…') ?></h1>
     <p><?= $T('You will pay {amount} on PayHere\'s secure page.', ['amount' => money($b['deposit_due'], $b['currency'])]) ?></p>
-    <form method="post" action="<?= h($co['url']) ?>" data-autosubmit>
+    <?php if ($embed): ?><p class="muted"><?= $T('The secure payment page opens in this window, outside the booking box.') ?></p><?php endif; ?>
+    <form method="post" action="<?= h($co['url']) ?>"<?= $embed ? ' target="_top"' : ' data-autosubmit' ?>>
       <?php foreach ($co['fields'] as $k => $val): ?><input type="hidden" name="<?= h($k) ?>" value="<?= h((string)$val) ?>"><?php endforeach; ?>
       <button class="btn accent lg" type="submit"><?= $T('Continue to PayHere') ?></button>
     </form>
@@ -446,7 +451,16 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
             }
             update_where('bookings', ['payment_method' => $provider, 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
             log_activity('payment.checkout_started', ['property_id' => $pid, 'user_id' => null, 'entity_type' => 'booking', 'entity_id' => (int)$b['id'], 'meta' => ['reference' => $b['reference'], 'provider' => $provider, 'amount' => $b['deposit_due']]]);
-            throw new Halt(303, '', ['Location' => $co['url']]);
+            if (!$embed) throw new Halt(303, '', ['Location' => $co['url']]);
+            // Inside the pop-up: payment pages refuse to be framed, so the guest continues in the full window.
+            $head(t('Redirecting to payment'), ['noindex' => true]); ?>
+  <section class="card g-main narrow">
+    <h1 class="g-title"><?= $T('Continue to secure payment') ?></h1>
+    <p><?= $T('The secure payment page opens in this window, outside the booking box.') ?></p>
+    <a class="btn accent lg" href="<?= h($co['url']) ?>" target="_top" rel="noopener"><?= $T('Continue to payment') ?></a>
+  </section>
+<?php       $foot();
+            return;
         }
         if (!choose_manual_payment($b, $provider)) { flash(t('Sorry, these rooms are no longer free. Please search again.'), 'err'); redirect($again); }
         redirect($tok('manage'));

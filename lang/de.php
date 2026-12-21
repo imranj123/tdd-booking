@@ -341,4 +341,12 @@ return array (
   'This booking can\'t be changed online. Please contact us.' => 'Diese Buchung kann nicht online geändert werden. Bitte kontaktieren Sie uns.',
   'You already asked for a change. Please wait for the answer.' => 'Sie haben bereits eine Änderung angefragt. Bitte warten Sie auf die Antwort.',
   'Choose new dates or a new number of guests.' => 'Wählen Sie neue Daten oder eine neue Gästezahl.',
+  'The secure payment page opens in this window, outside the booking box.' => 'Die sichere Zahlungsseite öffnet sich in diesem Fenster, außerhalb des Buchungsfensters.',
+  'Continue to secure payment' => 'Weiter zur sicheren Zahlung',
+  'Continue to payment' => 'Weiter zur Zahlung',
+  'Your browser opens bookings in a new tab.' => 'Ihr Browser öffnet Buchungen in einem neuen Tab.',
+  'Continue in a new tab' => 'In neuem Tab fortfahren',
+  'Close' => 'Schließen',
+  'Loading…' => 'Wird geladen…',
+  'Taking a while?' => 'Dauert es länger?',
 );

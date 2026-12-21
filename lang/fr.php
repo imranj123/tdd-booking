@@ -341,4 +341,12 @@ return array (
   'This booking can\'t be changed online. Please contact us.' => 'Cette réservation ne peut pas être modifiée en ligne. Merci de nous contacter.',
   'You already asked for a change. Please wait for the answer.' => 'Vous avez déjà demandé une modification. Merci d’attendre la réponse.',
   'Choose new dates or a new number of guests.' => 'Choisissez de nouvelles dates ou un autre nombre de voyageurs.',
+  'The secure payment page opens in this window, outside the booking box.' => 'La page de paiement sécurisée s\'ouvre dans cette fenêtre, hors de la fenêtre de réservation.',
+  'Continue to secure payment' => 'Continuer vers le paiement sécurisé',
+  'Continue to payment' => 'Continuer vers le paiement',
+  'Your browser opens bookings in a new tab.' => 'Votre navigateur ouvre les réservations dans un nouvel onglet.',
+  'Continue in a new tab' => 'Continuer dans un nouvel onglet',
+  'Close' => 'Fermer',
+  'Loading…' => 'Chargement…',
+  'Taking a while?' => 'Cela prend du temps ?',
 );

@@ -457,7 +457,7 @@ function owner_app_manifest(): string
 function owner_app_worker(): string
 {
     $cache = 'isthoppu-app-' . OWNER_APP_VERSION;
-    $keep = ['/assets/offline.html', '/assets/app.css?v=15', '/assets/fonts/poppins-400.woff2', '/assets/fonts/poppins-500.woff2', '/assets/icons/app-192.png'];
+    $keep = ['/assets/offline.html', '/assets/app.css?v=16', '/assets/fonts/poppins-400.woff2', '/assets/fonts/poppins-500.woff2', '/assets/icons/app-192.png'];
     return "'use strict';\nconst CACHE = " . json_encode($cache) . ";\nconst KEEP = " . json_encode($keep, JSON_UNESCAPED_SLASHES) . ";\n" . <<<'JS'
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(KEEP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
@@ -489,4 +489,26 @@ function owner_today(array $p, string $today): array
         'extras' => rows("SELECT ba.name, ba.quantity, b.reference, b.id AS bid, b.guest_name FROM booking_addons ba JOIN bookings b ON b.id = ba.booking_id AND b.property_id = ba.property_id
             WHERE ba.property_id = ? AND COALESCE(ba.service_date, b.check_in) = ? AND b.status IN ('confirmed', 'checked_in') ORDER BY ba.name", [$pid, $today]),
     ];
+}
+
+/* ======================= Booking pop-up (feature widget_popup) ======================= */
+
+// The widget can open the booking page in a pop-up on the property's own website (an iframe).
+// - Only public booking pages of a property with the feature on may be framed; everything else keeps frame-ancestors 'none'.
+// - Inside the pop-up the guest gets a separate session cookie (tddembed: SameSite=None, Partitioned), never the staff session.
+// - Browsers that block that cookie (e.g. Safari) get a "continue in a new tab" card inside the pop-up.
+// - Payment always leaves the pop-up (target _top, after the guest clicks): gateways refuse to be framed.
+
+/** A page being loaded inside an iframe (or the pop-up's own cookie check). */
+function is_embedded_request(): bool
+{
+    return ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'iframe' || ($_SERVER['HTTP_X_ISTHOPPU_EMBED'] ?? '') === '1';
+}
+
+/** Called by the booking pages: may this response be shown inside the pop-up? */
+function embed_allowed(array $p): bool
+{
+    if (!is_embedded_request() || !feature_on('widget_popup', (int)$p['id'])) return false;
+    $GLOBALS['__frame_ok'] = true;
+    return true;
 }

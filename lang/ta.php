@@ -341,4 +341,12 @@ return array (
   'This booking can\'t be changed online. Please contact us.' => 'இந்த முன்பதிவை இணையத்தில் மாற்ற முடியாது. எங்களைத் தொடர்புகொள்ளவும்.',
   'You already asked for a change. Please wait for the answer.' => 'நீங்கள் ஏற்கனவே மாற்றம் கேட்டுள்ளீர்கள். பதிலுக்காகக் காத்திருக்கவும்.',
   'Choose new dates or a new number of guests.' => 'புதிய தேதிகள் அல்லது புதிய விருந்தினர் எண்ணிக்கையைத் தேர்ந்தெடுக்கவும்.',
+  'The secure payment page opens in this window, outside the booking box.' => 'பாதுகாப்பான கட்டணப் பக்கம் முன்பதிவுப் பெட்டிக்கு வெளியே, இந்தச் சாளரத்தில் திறக்கும்.',
+  'Continue to secure payment' => 'பாதுகாப்பான கட்டணத்திற்குத் தொடர்க',
+  'Continue to payment' => 'கட்டணத்திற்குத் தொடர்க',
+  'Your browser opens bookings in a new tab.' => 'உங்கள் உலாவி முன்பதிவுகளைப் புதிய தாவலில் திறக்கும்.',
+  'Continue in a new tab' => 'புதிய தாவலில் தொடர்க',
+  'Close' => 'மூடு',
+  'Loading…' => 'ஏற்றுகிறது…',
+  'Taking a while?' => 'நேரம் ஆகிறதா?',
 );

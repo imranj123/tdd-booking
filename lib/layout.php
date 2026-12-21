@@ -79,9 +79,9 @@ function layout_start(string $title, array $o = []): void
 <?= $o['head'] ?? '' ?>
 <link rel="preload" href="/assets/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/poppins-500.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.css?v=15">
+<link rel="stylesheet" href="/assets/app.css?v=16">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
-<script src="/assets/app.js?v=7" defer></script>
+<script src="/assets/app.js?v=8" defer></script>
 <?php $app = $zone === 'dashboard' && $p && feature_on('owner_app', (int)$p['id']); if ($app): ?>
 <link rel="manifest" href="/app.webmanifest">
 <meta name="theme-color" content="<?= h(TDD_COLOR) ?>">
@@ -90,7 +90,7 @@ function layout_start(string $title, array $o = []): void
 <meta name="apple-mobile-web-app-title" content="<?= h(BRAND) ?>">
 <?php endif; ?>
 </head>
-<body class="zone-<?= h($zone) ?>"<?= $app ? ' data-sw="/sw.js"' : '' ?>>
+<body class="zone-<?= h($zone) ?>"<?= $app ? ' data-sw="/sw.js"' : '' ?><?= !empty($GLOBALS['__frame_ok']) ? ' data-embed="' . h(t('Your browser opens bookings in a new tab.')) . '|' . h(t('Continue in a new tab')) . '" data-embed-check="' . h($GLOBALS['__embed_check'] ?? '') . '"' : '' ?>>
 <?php if (!is_production() && $zone !== 'public'): ?><div class="env-bar"><?= h(strtoupper(app_env())) ?> — test data only</div><?php endif; ?>
 <?php if ($shell):
     $roleLabel = $zone === 'admin' ? 'Super admin' : (ROLE_LABELS[current_role() ?? ''] ?? '') . (!empty(ctx()['acting_as_admin']) ? ' · admin view' : ''); ?>

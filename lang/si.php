@@ -341,4 +341,12 @@ return array (
   'This booking can\'t be changed online. Please contact us.' => 'මෙම වෙන්කිරීම මාර්ගගතව වෙනස් කළ නොහැක. කරුණාකර අප අමතන්න.',
   'You already asked for a change. Please wait for the answer.' => 'ඔබ දැනටමත් වෙනසක් ඉල්ලා ඇත. කරුණාකර පිළිතුර සඳහා රැඳී සිටින්න.',
   'Choose new dates or a new number of guests.' => 'නව දින හෝ නව අමුත්තන් ගණනක් තෝරන්න.',
+  'The secure payment page opens in this window, outside the booking box.' => 'ආරක්ෂිත ගෙවීම් පිටුව වෙන්කිරීම් කොටුවෙන් පිටත, මෙම කවුළුවේ විවෘත වේ.',
+  'Continue to secure payment' => 'ආරක්ෂිත ගෙවීමට ඉදිරියට',
+  'Continue to payment' => 'ගෙවීමට ඉදිරියට',
+  'Your browser opens bookings in a new tab.' => 'ඔබගේ බ්‍රවුසරය වෙන්කිරීම් නව ටැබයක විවෘත කරයි.',
+  'Continue in a new tab' => 'නව ටැබයක ඉදිරියට යන්න',
+  'Close' => 'වසන්න',
+  'Loading…' => 'පූරණය වෙමින්…',
+  'Taking a while?' => 'ටිකක් වෙලා යනවාද?',
 );

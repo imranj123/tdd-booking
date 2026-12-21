@@ -33,6 +33,7 @@ const FEATURES = [
     'google_links' => ['name' => 'Google booking links (preparation)', 'about' => 'Owners opt in and see what is missing; ready properties go in the hotel list feed at /google/hotels.xml. Free booking links appear on Google only after Isthoppu is approved as a connectivity partner.'],
     'owner_app' => ['name' => 'Owner phone app', 'about' => 'The dashboard can be added to the phone home screen (app icon, full screen) and opens on a Today page: arrivals, departures, requests and extras. Nothing about guests is stored on the phone.'],
     'local_languages' => ['name' => 'Sinhala and Tamil', 'about' => 'Adds සිංහල and தமிழ் to the guest booking pages and guest emails. Owners tick them on Settings → Website; their own room and policy text is translated on Settings → Translations.'],
+    'widget_popup' => ['name' => 'Booking pop-up in the widget', 'about' => 'With data-target="popup" the website widget opens the booking page in an animated pop-up on the property\'s own website. Payment still opens in the full window. Without this switch the same snippet opens a new tab.'],
     'statement_reminders' => ['name' => 'Overdue statement emails', 'about' => 'Owners get up to three emails (1, 7 and 21 days late) about a statement that is not paid.'],
 ];
 const FEATURE_MODES = ['off' => 'Off for everyone', 'selected' => 'On for chosen properties', 'on' => 'On for everyone'];

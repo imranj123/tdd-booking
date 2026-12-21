@@ -491,3 +491,62 @@ function test_feature_buttons_and_ticking_a_property_save_at_once(): void
     assert_true(!feature_on('experiences', (int)$p['id']), 'Off button wins');
     assert_status(400, http('POST', '/admin/features', ['feature' => 'experiences']));
 }
+
+/* ---------- booking pop-up ---------- */
+
+function p8_framed(callable $fn)
+{
+    $_SERVER['HTTP_SEC_FETCH_DEST'] = 'iframe';
+    try { return $fn(); } finally { unset($_SERVER['HTTP_SEC_FETCH_DEST'], $GLOBALS['__frame_ok']); }
+}
+
+function test_booking_page_can_be_framed_only_with_popup_on_and_never_the_dashboard(): void
+{
+    [$a] = p8_fixture('p8-pa', 'PPA');
+    [$b] = p8_fixture('p8-pb', 'PPB');
+    $csp = fn() => security_headers()['Content-Security-Policy'];
+    // Off: framed requests still refuse framing.
+    p8_framed(function () use ($a, $csp) {
+        http('GET', '/' . $a['slug']);
+        assert_contains("frame-ancestors 'none'", $csp());
+    });
+    save_feature('widget_popup', 'selected', [(int)$a['id']]);
+    p8_framed(function () use ($a, $csp) {
+        $page = http('GET', '/' . $a['slug']);
+        assert_status(200, $page);
+        assert_contains('data-embed=', $page['body']);
+        assert_contains('frame-ancestors *', $csp());
+        assert_true(!isset(security_headers()['X-Frame-Options']), 'no DENY');
+    });
+    p8_framed(function () use ($b, $csp) {
+        http('GET', '/' . $b['slug']);
+        assert_contains("frame-ancestors 'none'", $csp(), 'other property');
+    });
+    // Not inside a frame: normal page, no embed marker.
+    $plain = http('GET', '/' . $a['slug']);
+    assert_true(!str_contains($plain['body'], 'data-embed='), 'normal visit');
+    assert_contains("frame-ancestors 'none'", $csp());
+    // The dashboard is never framed.
+    act_as(owner_of($a), $a);
+    p8_framed(function () use ($csp) {
+        http('GET', '/dashboard');
+        assert_contains("frame-ancestors 'none'", $csp(), 'dashboard');
+    });
+}
+
+function test_popup_cookie_check_and_widget_settings(): void
+{
+    [$a] = p8_fixture('p8-pc', 'PPC');
+    save_feature('widget_popup', 'selected', [(int)$a['id']]);
+    $_SESSION = [];
+    $r = http('GET', '/' . $a['slug'] . '/embed-check');
+    assert_eq(['ok' => false], json_decode($r['body'], true), 'cookie never came back');
+    p8_framed(fn() => http('GET', '/' . $a['slug']));
+    $r = http('GET', '/' . $a['slug'] . '/embed-check');
+    assert_eq(['ok' => true], json_decode($r['body'], true));
+    $w = json_decode(http('GET', '/widget/' . $a['slug'] . '.json')['body'], true);
+    assert_true($w['popup'] === true, 'widget told pop-up is on');
+    assert_contains('openPopup', http('GET', '/widget.js')['body']);
+    act_as(owner_of($a), $a);
+    assert_contains('data-target=&quot;popup&quot;', http('GET', '/dashboard/settings/widget')['body']);
+}
