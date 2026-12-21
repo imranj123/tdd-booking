@@ -219,3 +219,16 @@ Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA ch
 - Source `wordpress/isthoppu-booking/` (not deployed, blocked in .htaccess); download `assets/downloads/isthoppu-booking.zip`, linked on Settings → Website widget.
 - Shortcodes `[isthoppu_search]`, `[isthoppu_button]`, `[isthoppu_link]` print `<script type="text/plain" data-property=…>` markers that the normal `/widget.js` (enqueued in the footer) turns into the widget. Settings → Isthoppu holds the property address and the Isthoppu address (default https://app.isthoppu.lk).
 - After changing the plugin, bump the version in the header, the constant and readme.txt's Stable tag, then rebuild the zip (folder `isthoppu-booking/` inside). A test fails when the zip is out of date.
+
+## Growth and owner tools (Phase 8)
+All in `lib/growth.php`, each behind its own flag (all off), settings on Settings → "Reviews & offers" (`/dashboard/settings/growth`, 404 when none is on).
+- Review requests (`review_requests`): `properties.review_url` (https only). After-stay email and manage page link to `/thanks/{manage_token}` → 302 to the review site, first click saved in `bookings.review_clicked_at`. Never test or OTA bookings.
+- Book-direct badge (`direct_perks`): `direct_badge` + up to 4 `direct_perks` lines on the booking page hero.
+- Returning guests (`returning_guests`): promotion kind `returning`; `is_returning_guest()` = an ended, non-OTA, non-test stay at the same property with the same email.
+- Price suggestions (`price_suggestions`): `/dashboard/rates/suggestions`, read-only advice from occupancy of the next 8 weeks. Never changes rates by itself.
+- Experiences (`experiences`): `addons.category` + supplier name/phone/email. The supplier mailto never includes guest contact details.
+- Bank slips (`payment_slips`): guests upload on `/manage/{token}` (`payment_slips`, files in `storage/slips/p{id}/`, type read from the bytes, 5 MB, 5 per booking). Served only to the property's staff (`/dashboard/bookings/{id}/slips/{slip}`). Accepting records a `bank_transfer` payment once; the money is in the property's own account, never ours.
+- Gift vouchers (`gift_vouchers`): `gift_vouchers` + `gift_voucher_uses`, codes unique per property, `/dashboard/vouchers`. Sold and paid outside the system (the property takes the money); redeeming records payment method `gift_voucher`. `MANUAL_ENTRY_METHODS` is what staff can type in by hand.
+- Google (`google_links`): opt-in `properties.google_listing`, gaps checklist, hotel list feed `/google/hotels.xml`. Free booking links need Isthoppu to be an approved Google connectivity partner first; until then nothing appears on Google and no screen may say it does.
+- Owner phone app (`owner_app`): `/app.webmanifest`, `/sw.js`, `/dashboard/today`. The service worker keeps only the offline page and static files; never cache dashboard pages or guest data. No push notifications yet.
+- Sinhala and Tamil (`local_languages`): columns `si`, `ta` in `lang/source.tsv`. `languages_for($pid)` hides them where the flag is off. Vouchers stay English (PDF font).
