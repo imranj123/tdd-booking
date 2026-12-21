@@ -62,6 +62,7 @@ function run_daily_jobs(): string
     return track_job('daily', function (callable $step): string {
         $step('demo reset', fn() => reset_demo_properties());
         $s = $step('reports', fn() => stats_rebuild_all());
+        $step('housekeeping tasks', fn() => plan_housekeeping_day());
         $step('booking pace', fn() => save_booking_pace_all());
         $fx = $step('exchange rates', fn() => refresh_exchange_rates());
         $n = $step('statements', fn() => generate_all_statements());

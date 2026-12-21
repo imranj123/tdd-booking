@@ -441,6 +441,11 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
         redirect($tok('manage'));
     }
     if ($step === 'manage' && is_post()) {
+        if (($_POST['action'] ?? '') === 'change') {
+            [$rid, $cerr] = create_change_request($p, $b, $_POST);
+            $rid ? flash(t('Thank you. We will check and answer by email. Your booking stays as it is until then.')) : flash(implode(' ', array_map('t', $cerr)), 'err');
+            redirect($tok('manage'));
+        }
         if (($_POST['action'] ?? '') === 'cancel' && guest_can_cancel($b, $p)) {
             cancel_booking($b, 'guest', trim((string)($_POST['reason'] ?? '')) ?: null);
             flash(t('Your booking was cancelled. Any refund is arranged by the property.'));
@@ -499,6 +504,18 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
       <div class="public-actions">
         <?php if (in_array($b['status'], ['confirmed', 'checked_in', 'checked_out'], true)): ?><a class="btn accent" href="<?= h($tok('manage') . '/voucher') ?>"><?= $T('Download voucher (PDF)') ?></a><?php endif; ?>
       </div>
+      <?php if ($creq = feature_on('guest_change_requests', $pid) ? open_change_request($b) : null): ?>
+        <p class="flash info"><?= $T('You asked to change this booking to {in} – {out}. We will answer by email.', ['in' => ldate($creq['check_in'], true), 'out' => ldate($creq['check_out'], true)]) ?></p>
+      <?php elseif (guest_change_allowed($p, $b)): ?>
+        <details class="policy"><summary><?= $T('Ask to change dates or guests') ?></summary>
+          <p class="small"><?= $T('Same rooms, new dates or number of guests. Nothing changes until we confirm, and the price may change.') ?></p>
+          <form method="post" action="<?= h($tok('manage')) ?>" class="form"><?= csrf_field() ?><input type="hidden" name="action" value="change">
+            <div class="grid-2"><?= field('check_in', ['label' => t('Check-in'), 'type' => 'date', 'required' => true, 'id' => 'ch_in'], $b['check_in']) ?><?= field('check_out', ['label' => t('Check-out'), 'type' => 'date', 'required' => true, 'id' => 'ch_out'], $b['check_out']) ?>
+            <?= field('adults', ['label' => t('Adults'), 'type' => 'int', 'required' => true, 'id' => 'ch_ad'], (string)$b['adults']) ?><?= field('children', ['label' => t('Children'), 'type' => 'int', 'id' => 'ch_ch'], (string)$b['children']) ?></div>
+            <?= field('message', ['label' => t('Message (optional)'), 'type' => 'textarea', 'rows' => 2, 'maxlen' => 1000, 'id' => 'ch_msg'], '') ?>
+            <button class="btn accent" type="submit"><?= $T('Send request') ?></button></form>
+        </details>
+      <?php endif; ?>
       <?php if (guest_can_cancel($b, $p)): ?>
         <details class="policy"><summary><?= $T('Cancel this booking') ?></summary>
           <?php if ($pT['cancellation_policy']): ?><p class="small"><?= nl2br(h($pT['cancellation_policy'])) ?></p><?php endif; ?>

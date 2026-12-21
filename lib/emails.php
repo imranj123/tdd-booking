@@ -11,6 +11,8 @@ const GUEST_EMAILS = [
     'request_expired' => ['Your booking request has expired', 'The property did not confirm your request in time, so the dates were released. You are welcome to book again or contact the property.', false],
     'payment_failed' => ['Your payment did not go through', 'Your payment was not completed, so the dates were released. You are welcome to book again.', false],
     'cancelled' => ['Your booking was cancelled', 'Your booking has been cancelled. If a refund is due, the property will arrange it with you directly.', false],
+    'changed' => ['Your booking has been changed', 'Your booking has been changed. Here are the new details. Your updated voucher is attached.', true],
+    'change_declined' => ['Your change request', 'The property could not make the change you asked for, so your booking stays as it was. Please contact the property if you have questions.', false],
 ];
 const OWNER_EMAILS = [
     'new_booking' => ['New booking', 'A new booking has been confirmed.'],
@@ -18,6 +20,7 @@ const OWNER_EMAILS = [
     'approval_reminder' => ['Reminder: a booking is waiting for you', 'This request has not been answered yet. Approve or decline it soon, or it ends by itself and its dates become free again.'],
     'approval_expired' => ['Booking request expired', 'This request was not answered in time, so it has ended and its dates are free again. Contact the guest if you still want to host them.'],
     'cancelled' => ['Booking cancelled', 'This booking was cancelled and its dates are free again.'],
+    'change_request' => ['A guest asked to change their booking', 'The guest asked for new dates or guests. Open the booking to see the new price and approve or decline. Nothing is reserved until you approve.'],
 ];
 
 function email_html(array $p, string $heading, string $intro, array $b, string $link = '', string $linkText = ''): string

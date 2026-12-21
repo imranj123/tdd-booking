@@ -33,6 +33,14 @@ if (is_post()) {
                 flash('Booking cancelled and its dates are free again.' . (to_cents($b['amount_paid']) > 0 ? ' Refund the guest yourself, then record the refund here.' : ''));
             }
             break;
+        case 'request_approve':
+        case 'request_decline':
+            $req = scoped_rows('booking_change_requests', 'id = ? AND booking_id = ?', [(int)post('request'), $b['id']])[0] ?? null;
+            if ($req) {
+                [, $err] = decide_change_request($p, $b, $req, $do === 'request_approve', post('reason') ?: null, $uid);
+                $err ? flash($err, 'err') : flash($do === 'request_approve' ? 'Change approved and the guest emailed.' : 'Request declined and the guest emailed.');
+            }
+            break;
         case 'check_in':
             if ($b['status'] === 'confirmed' && $b['check_in'] <= $today) {
                 update_where('bookings', ['status' => 'checked_in', 'checked_in_at' => now(), 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
@@ -44,6 +52,7 @@ if (is_post()) {
             if ($b['status'] === 'checked_in') {
                 update_where('bookings', ['status' => 'checked_out', 'checked_out_at' => now(), 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
                 $log('booking.checked_out');
+                housekeeping_after_checkout($b);
                 flash('Guest checked out.');
             }
             break;
@@ -142,6 +151,7 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
     <?php if ($b['status'] === 'confirmed' && $b['check_in'] <= $today) echo $btn('check_in', 'Check in', 'pri') . $btn('no_show', 'Mark no-show', 'ghost', 'Mark as no-show and free the dates?'); ?>
     <?php if ($b['status'] === 'checked_in') echo $btn('check_out', 'Check out', 'pri'); ?>
     <?php if ($b['guest_email'] && !in_array($b['status'], ['expired', 'cancelled'], true)) echo $btn('resend', 'Resend email to guest', 'ghost'); ?>
+    <?php if (feature_on('booking_changes', $pid) && !booking_change_problem($b)): ?><a class="btn ghost" href="<?= h($self) ?>/change">Change dates or rooms</a><?php endif; ?>
   </div>
   <?php if (in_array($b['status'], ['pending', 'confirmed', 'payment_conflict'], true)): ?>
   <details class="policy"><summary><?= $b['awaiting_approval'] ? 'Decline' : 'Cancel' ?> this booking</summary>
@@ -153,6 +163,18 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
     </form>
   </details>
   <?php endif; ?>
+</section>
+<?php endif; ?>
+
+<?php $req = open_change_request($b); if ($req && $manage):
+  $stay = ['check_in' => $req['check_in'], 'check_out' => $req['check_out'], 'nights' => count(date_range($req['check_in'], $req['check_out'])), 'adults' => (int)$req['adults'], 'children' => (int)$req['children'], 'selection' => booking_selection($b)];
+  [$rp, $rerr] = booking_change_preview($p, $b, $stay, true); ?>
+<section class="card"><h2>The guest asked for a change</h2>
+  <p><b><?= h(nice_date($req['check_in'])) ?> → <?= h(nice_date($req['check_out'])) ?></b> · <?= (int)$req['adults'] ?> adults<?= $req['children'] ? ', ' . (int)$req['children'] . ' children' : '' ?>
+  <?= $req['message'] ? '<br>“' . nl2br(h($req['message'])) . '”' : '' ?></p>
+  <?php if ($rp): ?><p>New total <b><?= h(money($rp['new_total'], $b['currency'])) ?></b> (now <?= h(money($b['total'], $b['currency'])) ?>). The rooms are free right now.</p><?php else: ?><p class="flash err"><?= h($rerr) ?></p><?php endif; ?>
+  <div class="public-actions"><?php if ($rp): ?><form method="post" action="<?= h($self) ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="request_approve"><input type="hidden" name="request" value="<?= (int)$req['id'] ?>"><button class="btn pri" type="submit">Approve</button></form><?php endif; ?>
+  <form method="post" action="<?= h($self) ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="request_decline"><input type="hidden" name="request" value="<?= (int)$req['id'] ?>"><input name="reason" maxlength="255" placeholder="Reason (optional)" aria-label="Reason for declining"><button class="btn ghost" type="submit">Decline</button></form></div>
 </section>
 <?php endif; ?>
 

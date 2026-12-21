@@ -84,6 +84,8 @@ function routes(): array
         ['GET', '/admin/payment-conflicts', 'admin', 'admin/payment_conflicts'],
         ['GET|POST', '/admin/payment-checks', 'admin', 'admin/payment_checks'],
         ['GET', '/admin/disputes', 'admin', 'admin/disputes'],
+        ['GET', '/admin/support', 'admin', 'admin/support'],
+        ['GET|POST', '/admin/support/{id}', 'admin', 'admin/support'],
         ['GET|POST', '/admin/disputes/{id}', 'admin', 'admin/disputes'],
         ['GET|POST', '/admin/demo', 'admin', 'admin/demo'],
 
@@ -117,6 +119,10 @@ function routes(): array
         ['GET|POST', '/dashboard/setup', 'dashboard', 'dashboard/setup', ['perm' => 'settings.edit', 'feature' => 'setup_guide']],
         ['GET|POST', '/dashboard/payment-checks', 'dashboard', 'dashboard/payment_checks', ['perm' => 'bookings.override', 'feature' => 'payment_checks']],
         ['GET|POST', '/dashboard/billing/{id}/lines/{line}', 'dashboard', 'dashboard/dispute', ['perm' => 'reports.view', 'feature' => 'commission_disputes']],
+        ['GET|POST', '/dashboard/bookings/{id}/change', 'dashboard', 'dashboard/booking_change', ['perm' => 'bookings.manage', 'feature' => 'booking_changes']],
+        ['GET|POST', '/dashboard/housekeeping', 'dashboard', 'dashboard/housekeeping', ['perm' => 'housekeeping.view', 'feature' => 'housekeeping']],
+        ['GET|POST', '/dashboard/support', 'dashboard', 'dashboard/support', ['perm' => 'support.use', 'feature' => 'support_tickets']],
+        ['GET|POST', '/dashboard/support/{id}', 'dashboard', 'dashboard/support', ['perm' => 'support.use', 'feature' => 'support_tickets']],
         ['GET', '/dashboard/guests', 'dashboard', 'dashboard/guests', ['perm' => 'bookings.manage', 'feature' => 'guest_crm']],
         ['GET|POST', '/dashboard/guests/{id}', 'dashboard', 'dashboard/guests', ['perm' => 'bookings.manage', 'feature' => 'guest_crm']],
         ['GET', '/dashboard/enquiries', 'dashboard', 'dashboard/enquiries', ['perm' => 'bookings.manage', 'feature' => 'enquiries']],
@@ -220,6 +226,10 @@ function handle_request(): void
         if ($method === 'POST' && in_array($zone, ['user', 'dashboard'], true) && !in_array($path, ['/logout', '/dashboard/switch'], true) && demo_read_only()) {
             flash('This is a demo, so nothing is changed.', 'info');
             redirect(str_contains($methods, 'GET') ? $path : '/dashboard');
+        }
+        if ($zone === 'dashboard' && current_role() === 'housekeeping' && !in_array($page, HOUSEKEEPING_ROLE_PAGES, true)) {
+            if ($path === '/dashboard' && feature_on('housekeeping', tenant_id())) redirect('/dashboard/housekeeping');
+            abort(403, 'Your role on this property can\'t open this page.');
         }
         if (!empty($opts['feature']) && !feature_on($opts['feature'], tenant_id())) abort(404);
         if (!empty($opts['perm']) && !can($opts['perm'])) abort(403, 'Your role on this property can\'t open this page.');

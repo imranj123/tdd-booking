@@ -6,6 +6,7 @@ $pid = tenant_id();
 $me = current_user();
 $p = current_property();
 
+$roles = feature_on('housekeeping', $pid) ? ROLE_LABELS : array_diff_key(ROLE_LABELS, ['housekeeping' => 1]);
 $owners = fn() => (int)val("SELECT COUNT(*) FROM property_users WHERE property_id = ? AND role = 'owner'", [$pid]);
 
 if (is_post()) {
@@ -14,7 +15,7 @@ if (is_post()) {
         $name = post('name');
         $email = mb_strtolower(post('email'));
         $role = post('role');
-        if ($name === '' || mb_strlen($name) > 120 || !filter_var($email, FILTER_VALIDATE_EMAIL) || !isset(ROLE_LABELS[$role])) {
+        if ($name === '' || mb_strlen($name) > 120 || !filter_var($email, FILTER_VALIDATE_EMAIL) || !isset($roles[$role])) {
             flash('Enter a name, a valid email and a role.', 'err');
             redirect('/dashboard/team');
         }
@@ -40,7 +41,7 @@ if (is_post()) {
     if (!$m) abort(404);
     if ($do === 'role') {
         $role = post('role');
-        if (!isset(ROLE_LABELS[$role])) abort(400);
+        if (!isset($roles[$role])) abort(400);
         if ($m['role'] === 'owner' && $role !== 'owner' && $owners() <= 1) { flash('A property needs at least one owner.', 'err'); redirect('/dashboard/team'); }
         scoped_update('property_users', (int)$m['id'], ['role' => $role]);
         log_activity('team.role_changed', ['property_id' => $pid, 'entity_type' => 'user', 'entity_id' => (int)$m['user_id'], 'meta' => ['from' => $m['role'], 'to' => $role]]);
@@ -76,7 +77,7 @@ page_head('Team', $manage ? 'Invite people and choose what they can do.' : 'Peop
           <?php if ($manage): ?>
             <form method="post" action="/dashboard/team" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="role"><input type="hidden" name="membership_id" value="<?= (int)$m['membership_id'] ?>">
               <label class="sr-only" for="r<?= (int)$m['membership_id'] ?>">Role for <?= h($m['name']) ?></label>
-              <select id="r<?= (int)$m['membership_id'] ?>" name="role" data-autosubmit><?php foreach (ROLE_LABELS as $k => $l): ?><option value="<?= h($k) ?>"<?= $m['role'] === $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select>
+              <select id="r<?= (int)$m['membership_id'] ?>" name="role" data-autosubmit><?php foreach ($roles as $k => $l): ?><option value="<?= h($k) ?>"<?= $m['role'] === $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select>
               <noscript><button class="btn sm">Set</button></noscript></form>
             <form method="post" action="/dashboard/team" class="inline" data-confirm="Remove <?= h($m['name']) ?> from <?= h($p['name']) ?>? They'll lose access straight away."><?= csrf_field() ?><input type="hidden" name="do" value="remove"><input type="hidden" name="membership_id" value="<?= (int)$m['membership_id'] ?>"><button class="btn sm danger" type="submit">Remove</button></form>
           <?php else: ?>
@@ -95,7 +96,7 @@ page_head('Team', $manage ? 'Invite people and choose what they can do.' : 'Peop
         <?= csrf_field() ?><input type="hidden" name="do" value="invite">
         <div class="field"><label for="i_name">Name</label><input id="i_name" name="name" required maxlength="120"></div>
         <div class="field"><label for="i_email">Email</label><input id="i_email" name="email" type="email" required></div>
-        <div class="field"><label for="i_role">Role</label><select id="i_role" name="role"><?php foreach (ROLE_LABELS as $k => $l): ?><option value="<?= h($k) ?>"<?= $k === 'front_desk' ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
+        <div class="field"><label for="i_role">Role</label><select id="i_role" name="role"><?php foreach ($roles as $k => $l): ?><option value="<?= h($k) ?>"<?= $k === 'front_desk' ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
         <button class="btn pri block" type="submit">Send invite</button>
       </form>
     </section>

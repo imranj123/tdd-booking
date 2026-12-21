@@ -3,13 +3,14 @@ declare(strict_types=1);
 
 const PROPERTY_TYPES = ['villa' => 'Villa', 'hotel' => 'Hotel', 'guesthouse' => 'Guesthouse', 'attraction' => 'Attraction'];
 const PROPERTY_STATUSES = ['draft' => 'Draft', 'active' => 'Active', 'suspended' => 'Suspended'];
-const ROLE_LABELS = ['owner' => 'Owner', 'manager' => 'Manager', 'front_desk' => 'Front desk'];
+const ROLE_LABELS = ['owner' => 'Owner', 'manager' => 'Manager', 'front_desk' => 'Front desk', 'housekeeping' => 'Housekeeping'];
 
 // What each property role may do. Super admins acting in a dashboard count as owner.
 const ROLE_PERMS = [
-    'owner' => ['activity.view', 'settings.edit', 'payments.edit', 'team.manage', 'inventory.edit', 'calendar.edit', 'bookings.manage', 'bookings.override', 'reports.view'],
-    'manager' => ['activity.view', 'settings.edit', 'payments.edit', 'inventory.edit', 'calendar.edit', 'bookings.manage', 'bookings.override', 'reports.view'],
-    'front_desk' => ['calendar.edit', 'bookings.manage'],
+    'owner' => ['activity.view', 'settings.edit', 'payments.edit', 'team.manage', 'inventory.edit', 'calendar.edit', 'bookings.manage', 'bookings.override', 'reports.view', 'housekeeping.view', 'housekeeping.manage', 'support.use'],
+    'manager' => ['activity.view', 'settings.edit', 'payments.edit', 'inventory.edit', 'calendar.edit', 'bookings.manage', 'bookings.override', 'reports.view', 'housekeeping.view', 'housekeeping.manage', 'support.use'],
+    'front_desk' => ['calendar.edit', 'bookings.manage', 'housekeeping.view', 'housekeeping.manage'],
+    'housekeeping' => ['housekeeping.view'],
 ];
 
 // Slugs that can never belong to a property (they are app paths).
@@ -20,7 +21,8 @@ const RESERVED_SLUGS = ['admin', 'dashboard', 'login', 'logout', 'invite', 'acco
 const TENANT_TABLES = ['property_domains', 'property_payment_gateways', 'property_users', 'room_types', 'units',
     'room_type_photos', 'property_photos', 'room_type_amenities', 'rate_seasons', 'availability_blocks', 'bookings', 'booking_rooms', 'payments', 'booking_notes', 'email_log', 'stats_daily', 'statements', 'statement_lines', 'promotions', 'promotion_uses', 'addons', 'booking_addons', 'translations', 'calendar_connections', 'external_events', 'ical_conflicts', 'property_features',
     'reconciliation_items', 'commission_disputes', 'dispute_messages', 'statement_payments', 'onboarding_progress', 'booking_pace_daily',
-    'guests', 'guest_notes', 'guest_message_settings', 'guest_message_log', 'enquiries', 'quotes'];
+    'guests', 'guest_notes', 'guest_message_settings', 'guest_message_log', 'enquiries', 'quotes',
+    'booking_change_requests', 'booking_revisions', 'housekeeping_tasks', 'maintenance_issues', 'support_tickets', 'support_messages'];
 
 /* ---------- Host / tenant resolution ---------- */
 

@@ -27,13 +27,14 @@ function icon(string $name): string
 function admin_nav(): array
 {
     return [
-        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/payment-checks', 'Payment checks', 'card'], ['/admin/billing', 'Billing', 'card'], ['/admin/disputes', 'Disputes', 'list']],
+        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/payment-checks', 'Payment checks', 'card'], ['/admin/billing', 'Billing', 'card'], ['/admin/disputes', 'Disputes', 'list'], ['/admin/support', 'Support', 'activity']],
         'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity'], ['/admin/features', 'Features', 'settings'], ['/admin/health', 'System health', 'activity'], ['/admin/demo', 'Demo', 'globe']],
     ];
 }
 
 function dashboard_nav(): array
 {
+    if (current_role() === 'housekeeping') return ['Workspace' => feature_on('housekeeping', tenant_id()) ? [['/dashboard/housekeeping', 'Housekeeping', 'list']] : []];
     $account = [];
     if (can('settings.edit') || can('payments.edit')) $account[] = ['/dashboard/settings', 'Settings', 'settings'];
     $account[] = ['/dashboard/team', 'Team', 'users'];
@@ -44,6 +45,8 @@ function dashboard_nav(): array
     $guestNav = [];
     if (can('bookings.manage') && feature_on('guest_crm', tenant_id())) $guestNav[] = ['/dashboard/guests', 'Guests', 'users'];
     if (can('bookings.manage') && feature_on('enquiries', tenant_id())) $guestNav[] = ['/dashboard/enquiries', 'Enquiries', 'list'];
+    if (can('housekeeping.view') && feature_on('housekeeping', tenant_id())) $guestNav[] = ['/dashboard/housekeeping', 'Housekeeping', 'bed'];
+    if (can('support.use') && feature_on('support_tickets', tenant_id())) $account[] = ['/dashboard/support', 'Support', 'activity'];
     return [
         'Workspace' => [['/dashboard', 'Overview', 'home'], ...$setup, ['/dashboard/bookings', 'Bookings', 'list'], ...$guestNav, ['/dashboard/calendar', 'Calendar', 'calendar'], ['/dashboard/channels', 'Channels', 'calendar']],
         'Property' => array_merge([['/dashboard/rooms', 'Rooms', 'bed'], ['/dashboard/rates', 'Rates', 'tag'], ['/dashboard/promotions', 'Promotions', 'tag'], ['/dashboard/addons', 'Add-ons', 'card']], $money),
