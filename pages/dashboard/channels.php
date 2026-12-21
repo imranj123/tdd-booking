@@ -81,7 +81,7 @@ $events = rows("SELECT e.*, c.channel, u.name AS unit_name, b.reference FROM ext
     WHERE e.property_id = ? AND e.end_date > ? ORDER BY e.start_date, e.id LIMIT 100", [$pid, $today]);
 
 layout_start('Channels', ['zone' => 'dashboard']);
-page_head('Channels', 'Keep Booking.com, Airbnb and other sites in step with your calendar, one room at a time.');
+page_head('Channels', 'Keep Booking.com, Airbnb and other sites in step with your calendar, one room at a time.', feature_on('channel_manager', $pid) ? '<a class="btn ghost" href="/dashboard/channels/manager">Channel manager</a>' : '');
 ?>
 <div class="flash info" role="note"><strong>iCal is not instant.</strong> We read each OTA calendar every 15 minutes, and Booking.com, Airbnb and others read ours every 30 minutes to a few hours.
   A guest could book the same night on two sites inside that gap, so check the conflicts below and keep an eye on last-minute dates. Prices and guest details are never shared.</div>

@@ -17,8 +17,9 @@ function active_addons(int $pid): array
 function addon_info_fields(array $a): array { return $a['info_fields'] ? (json_decode((string)$a['info_fields'], true) ?: []) : []; }
 
 // Add-ons that can be offered for this stay (room types, dates, lead time).
-function addon_offerable(array $p, array $a, string $in, array $rtIds, bool $enforceLead = true): ?string
+function addon_offerable(array $p, array $a, string $in, array $rtIds, bool $enforceLead = true, ?int $nights = null): ?string
 {
+    if ($nights !== null && (int)($a['min_nights'] ?? 0) > $nights) return 'Only for stays of ' . (int)$a['min_nights'] . ' nights or more.';
     $types = $a['room_type_ids'] ? array_map('intval', json_decode((string)$a['room_type_ids'], true) ?: []) : null;
     if ($types !== null && !array_intersect($types, array_map('intval', $rtIds))) return 'Not available with the rooms you chose.';
     if ($a['available_from'] && $in < $a['available_from'] || $a['available_to'] && $in > $a['available_to']) return 'Not available for these dates.';
@@ -34,7 +35,7 @@ function addon_offerable(array $p, array $a, string $in, array $rtIds, bool $enf
  * Prices the chosen add-ons. $sel = [addon_id => ['qty' => n, 'info' => [label => text]]] (qty 0 = not chosen).
  * Returns ['lines' => [...], 'total' => cents, 'taxable' => cents, 'errors' => [addon_id => message]].
  */
-function addons_price(array $p, string $in, string $out, int $guests, array $rtIds, array $sel, bool $enforceLead = true): array
+function addons_price(array $p, string $in, string $out, int $guests, array $rtIds, array $sel, bool $enforceLead = true, ?int $unusedNights = null): array
 {
     $all = active_addons((int)$p['id']);
     $nights = count(date_range($in, $out));
@@ -45,7 +46,7 @@ function addons_price(array $p, string $in, string $out, int $guests, array $rtI
         if ($qty <= 0) continue;
         $a = $all[$id] ?? null;
         if (!$a) { $res['errors'][$id] = 'This extra is no longer available.'; continue; }
-        if ($err = addon_offerable($p, $a, $in, $rtIds, $enforceLead)) { $res['errors'][$id] = $a['name'] . ': ' . $err; continue; }
+        if ($err = addon_offerable($p, $a, $in, $rtIds, $enforceLead, $nights)) { $res['errors'][$id] = $a['name'] . ': ' . $err; continue; }
         $qty = $a['pricing_type'] === 'per_item' ? $qty : 1;
         if ($qty > max(1, (int)$a['max_quantity'])) { $res['errors'][$id] = $a['name'] . ': at most ' . (int)$a['max_quantity'] . '.'; continue; }
         $info = [];
@@ -101,6 +102,8 @@ function addon_defs(array $roomTypes): array
         'max_quantity' => ['label' => 'Maximum quantity', 'type' => 'int', 'min' => 1, 'max' => 50, 'default' => 1, 'help' => 'For per-item add-ons (e.g. 3 vehicles).'],
         'info_fields_text' => ['label' => 'Ask the guest for', 'maxlen' => 255, 'placeholder' => 'Flight number, Arrival time, Pickup location', 'help' => 'Comma-separated. Leave empty if nothing is needed.'],
         'lead_hours' => ['label' => 'Book at least (hours before arrival)', 'type' => 'int', 'min' => 0, 'max' => 2000, 'default' => 0],
+        'min_nights' => ['label' => 'Only for stays of at least (nights)', 'type' => 'int', 'min' => 0, 'max' => 365, 'default' => 0, 'help' => '0 = any stay length.'],
+        'offer_after_booking' => ['label' => 'Guests can also add it after booking (on their booking page)', 'type' => 'checkbox'],
         'available_from' => ['label' => 'Available for check-ins from', 'type' => 'date'],
         'available_to' => ['label' => 'Available for check-ins until', 'type' => 'date'],
         'taxable' => ['label' => 'Service charge and VAT apply', 'type' => 'checkbox'],

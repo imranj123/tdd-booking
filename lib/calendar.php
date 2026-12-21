@@ -83,6 +83,7 @@ function block_dates(int $propertyId, array $unitIds, string $from, string $to, 
     }
     log_activity('calendar.blocked', ['property_id' => $propertyId, 'meta' => ['units' => $unitIds, 'from' => $from, 'to' => $to, 'reason' => $reason, 'note' => $note]]);
     stats_rebuild($propertyId, $from, add_days($to, 1));
+    channel_note_change($propertyId, 'availability', $from, add_days($to, 1));
     return ['ok' => true, 'error' => null, 'count' => $n];
 }
 
@@ -99,5 +100,6 @@ function unblock_dates(int $propertyId, array $unitIds, string $from, string $to
         [$propertyId, ...$unitIds, $from, $to])->rowCount();
     log_activity('calendar.unblocked', ['property_id' => $propertyId, 'meta' => ['units' => $unitIds, 'from' => $from, 'to' => $to, 'nights' => $n]]);
     stats_rebuild($propertyId, $from, add_days($to, 1));
+    channel_note_change($propertyId, 'availability', $from, add_days($to, 1));
     return ['ok' => true, 'error' => null, 'count' => $n];
 }

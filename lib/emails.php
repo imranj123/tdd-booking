@@ -20,6 +20,7 @@ const OWNER_EMAILS = [
     'approval_reminder' => ['Reminder: a booking is waiting for you', 'This request has not been answered yet. Approve or decline it soon, or it ends by itself and its dates become free again.'],
     'approval_expired' => ['Booking request expired', 'This request was not answered in time, so it has ended and its dates are free again. Contact the guest if you still want to host them.'],
     'cancelled' => ['Booking cancelled', 'This booking was cancelled and its dates are free again.'],
+    'addon_requested' => ['A guest asked for an extra', 'The guest asked to add an extra to their booking. Open the booking to add it or decline. Nothing has been charged.'],
     'change_request' => ['A guest asked to change their booking', 'The guest asked for new dates or guests. Open the booking to see the new price and approve or decline. Nothing is reserved until you approve.'],
 ];
 

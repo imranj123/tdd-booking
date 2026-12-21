@@ -121,7 +121,11 @@ function stats_rebuild(int $pid, string $from, string $toExclusive): void
     }
 }
 
-function stats_refresh_booking(array $b): void { stats_rebuild((int)$b['property_id'], $b['check_in'], $b['check_out']); }
+function stats_refresh_booking(array $b): void
+{
+    stats_rebuild((int)$b['property_id'], $b['check_in'], $b['check_out']);
+    channel_note_change((int)$b['property_id'], 'availability', $b['check_in'], $b['check_out']);
+}
 
 // Nightly cron: the last 60 days and the next 400 for every active property.
 function stats_rebuild_all(): int

@@ -25,6 +25,7 @@ if (is_post()) {
             log_activity('rates.season_created', ['property_id' => $pid, 'entity_type' => 'rate_season', 'entity_id' => $newId, 'meta' => $meta]);
             flash("Season \"{$data['name']}\" added.");
         }
+        channel_note_change($pid, 'rates', $data['start_date'] ?? date('Y-m-d'), add_days($data['end_date'] ?? date('Y-m-d'), 1));
         redirect('/dashboard/rates');
     }
     $values = array_merge($values, $_POST);

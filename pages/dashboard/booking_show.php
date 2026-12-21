@@ -41,6 +41,15 @@ if (is_post()) {
                 $err ? flash($err, 'err') : flash($do === 'request_approve' ? 'Change approved and the guest emailed.' : 'Request declined and the guest emailed.');
             }
             break;
+        case 'order_accept':
+        case 'order_decline':
+            $o = scoped_rows('addon_orders', 'id = ? AND booking_id = ?', [(int)post('order'), $b['id']])[0] ?? null;
+            if ($o) {
+                $err = decide_addon_order($p, $b, $o, $do === 'order_accept', $uid);
+                if ($err) flash($err, 'err');
+                else { $log('addon.order_decided', ['order' => (int)$o['id'], 'accepted' => $do === 'order_accept']); flash($do === 'order_accept' ? 'Extra added. The booking total went up; collect it with the balance.' : 'Request declined.'); }
+            }
+            break;
         case 'check_in':
             if ($b['status'] === 'confirmed' && $b['check_in'] <= $today) {
                 update_where('bookings', ['status' => 'checked_in', 'checked_in_at' => now(), 'updated_at' => now()], 'id = ? AND property_id = ?', [$b['id'], $pid]);
@@ -208,6 +217,21 @@ page_head($b['reference'], $b['guest_name'] . ' · ' . nice_date($b['check_in'])
         <p class="muted small">Details like flight numbers can be added in a note. The total, service charge and VAT update straight away.</p>
         <button class="btn ghost" type="submit">Add to booking</button>
       </form></details>
+    <?php endif; ?>
+    <?php $orders = feature_on('addon_upsell', $pid) ? rows("SELECT o.*, a.name FROM addon_orders o JOIN addons a ON a.id = o.addon_id AND a.property_id = o.property_id WHERE o.property_id = ? AND o.booking_id = ? ORDER BY o.id DESC", [$pid, $b['id']]) : []; ?>
+    <?php if ($orders): ?><h3>Extras the guest asked for</h3><ul class="addon-lines">
+      <?php foreach ($orders as $o): $oi = json_decode((string)$o['info'], true) ?: []; ?>
+        <li><b><?= h($o['name']) ?></b><?= (int)$o['quantity'] > 1 ? ' × ' . (int)$o['quantity'] : '' ?> — <?= h(money($o['total'], $b['currency'])) ?> <?= badge(ADDON_ORDER_STATUSES[$o['status']], $o['status'] === 'accepted' ? 'ok' : ($o['status'] === 'requested' ? 'warn' : '')) ?>
+          <?php foreach ($oi as $k => $v): ?><br><small class="muted"><?= h($k) ?>: <?= h((string)$v) ?></small><?php endforeach; ?>
+          <?php if ($o['status'] === 'requested' && can('bookings.manage')): ?><br>
+            <form method="post" action="<?= h($self) ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="order" value="<?= (int)$o['id'] ?>"><button class="btn pri small" name="do" value="order_accept" type="submit">Add to booking</button> <button class="btn ghost small" name="do" value="order_decline" type="submit">Decline</button></form>
+          <?php endif; ?></li>
+      <?php endforeach; ?></ul><?php endif; ?>
+    <?php if (feature_on('digital_checkin', $pid) && ($reg = booking_registration($b))): ?><h3>Online check-in</h3>
+      <p><b>Arriving about <?= h(substr($reg['arrival_time'], 0, 5)) ?></b> <span class="muted small">· sent <?= h(nice_datetime($reg['updated_at'])) ?></span></p>
+      <ul><?php foreach ($reg['guests'] as $g): ?><li><?= h($g['full_name']) ?><?= $g['is_child'] ? ' <span class="muted small">(child)</span>' : '' ?></li><?php endforeach; ?></ul>
+      <?php if ($reg['note']): ?><p class="small"><b>Note:</b> <?= nl2br(h($reg['note'])) ?></p><?php endif; ?>
+      <p class="muted small">Names are deleted <?= REGISTRATION_KEEP_DAYS ?> days after check-out.</p>
     <?php endif; ?>
     <?php if ($pb): ?><h3>Price</h3><?= price_breakdown_html($pb) ?><?php endif; ?>
   </section>

@@ -49,10 +49,16 @@ if ($mode === null) {
     <?php foreach ($list as $a): ?>
       <tr><td><?= h($a['name']) ?><?= $a['is_active'] ? '' : ' ' . badge('Off') ?><?= $a['lead_hours'] ? ' <span class="muted small">' . (int)$a['lead_hours'] . 'h notice</span>' : '' ?></td>
         <td class="num"><?= h(money($a['price'], $cur)) ?></td><td><?= h(ADDON_PRICING[$a['pricing_type']]) ?></td><td class="num"><?= (int)$a['sold'] ?></td>
-        <td><?= $edit ? '<a href="/dashboard/addons/' . (int)$a['id'] . '">Edit</a>' : '' ?></td></tr>
     <?php endforeach; ?></tbody></table></div>
     <?php endif; ?>
     </section>
+    <?php if (feature_on('addon_upsell', $pid) && $list): $res = upsell_results($pid); ?>
+    <section class="card"><h2>Results per add-on</h2>
+      <p class="muted small">Live bookings only. "Asked after booking" counts requests from the guest's booking page; "Added" are the ones your team accepted.</p>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Add-on</th><th class="num">With the booking</th><th class="num">Asked after booking</th><th class="num">Added</th><th class="num">Income</th></tr></thead><tbody>
+      <?php foreach ($res as $r): ?><tr><td><?= h($r['name']) ?><?= $r['offer_after_booking'] ? ' ' . badge('After booking', 'ok') : '' ?></td><td class="num"><?= (int)$r['with_booking'] ?></td><td class="num"><?= (int)$r['asked'] ?></td><td class="num"><?= (int)$r['added'] ?></td><td class="num"><?= h(money(from_cents($r['revenue']), $cur)) ?></td></tr><?php endforeach; ?>
+      </tbody></table></div></section>
+    <?php endif; ?>
     <?php layout_end();
     return;
 }
@@ -111,13 +117,13 @@ if ($errors) echo '<div class="flash err" role="alert">' . h($errors['photo'] ??
   <?= csrf_field() ?>
   <?= fields($defs, ['name', 'description'], $values, $errors) ?>
   <div class="grid-3"><?= fields($defs, ['price', 'pricing_type', 'max_quantity'], $values, $errors) ?></div>
-  <div class="grid-2"><?= fields($defs, ['info_fields_text', 'lead_hours'], $values, $errors) ?></div>
+  <div class="grid-2"><?= fields($defs, ['info_fields_text', 'lead_hours', 'min_nights'], $values, $errors) ?></div>
   <div class="grid-2"><?= fields($defs, ['available_from', 'available_to'], $values, $errors) ?></div>
   <fieldset><legend>Room types (none ticked = all)</legend><div class="check-grid">
     <?php foreach ($types as $t): ?><label class="check-pill"><input type="checkbox" name="room_type_ids[]" value="<?= (int)$t['id'] ?>"<?= in_array((int)$t['id'], $chosenRt, true) ? ' checked' : '' ?>> <span><?= h($t['name']) ?></span></label><?php endforeach; ?>
   </div></fieldset>
   <div class="field"><label for="photo">Photo</label><?php if ($a && $a['photo_path']): ?><img src="<?= h(photo_url($pid, $a['photo_path'])) ?>" alt="" style="max-width:160px;border-radius:12px;display:block;margin-bottom:6px"><?php endif; ?><input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp"></div>
-  <?= fields($defs, ['taxable', 'is_active'], $values, $errors) ?>
+  <?= fields($defs, array_merge(['taxable', 'is_active'], feature_on('addon_upsell', $pid) ? ['offer_after_booking'] : []), $values, $errors) ?>
   <div class="form-actions"><button class="btn pri" type="submit">Save add-on</button></div>
 </form>
 <?php if ($a): ?>

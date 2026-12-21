@@ -70,6 +70,8 @@ function run_daily_jobs(): string
         $rem = $step('statement reminders', fn() => send_statement_reminders());
         $step('hold addresses', fn() => q('UPDATE bookings SET hold_ip = NULL WHERE hold_ip IS NOT NULL AND created_at < ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]));
         $step('activity log', fn() => clean_activity_log());
+        $step('online check-in clean-up', fn() => purge_old_registrations());
+        $step('channel outbox clean-up', fn() => prune_channel_outbox());
         $step('job history clean-up', fn() => q('DELETE FROM job_runs WHERE started_at < ?', [date('Y-m-d H:i:s', time() - JOB_HISTORY_DAYS * 86400)]));
         return "stats rebuilt for $s properties; statements drafted/refreshed: $n; payments to check: $chk; reminders: $rem; exchange rates updated: $fx";
     });

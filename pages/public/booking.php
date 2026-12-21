@@ -169,7 +169,7 @@ if ($sub === 'extras') {
     $types = $typesById();
     $x = $extrasIn($_GET);
     $offer = [];
-    foreach (active_addons($pid) as $a) if (!addon_offerable($p, $a, $search['check_in'], array_keys($sel))) $offer[] = tr_row($pid, 'addon', $a);
+    foreach (active_addons($pid) as $a) if (!addon_offerable($p, $a, $search['check_in'], array_keys($sel), true, count(date_range($search['check_in'], $search['check_out'])))) $offer[] = tr_row($pid, 'addon', $a);
     $bedTypes = array_filter(array_keys($sel), fn($id) => (int)$types[$id]['extra_bed_max'] > 0 && $types[$id]['extra_bed_rate'] !== null);
     $next = $url('/details', $sq($search) + ['qty' => $sel]);
     if (!$offer && !$bedTypes) redirect($next);
@@ -448,6 +448,16 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
             $rid ? flash(t('Thank you. We will check and answer by email. Your booking stays as it is until then.')) : flash(implode(' ', array_map('t', $cerr)), 'err');
             redirect($tok('manage'));
         }
+        if (($_POST['action'] ?? '') === 'extra') {
+            [$oid, $oerr] = request_addon_order($p, $b, (int)($_POST['addon_id'] ?? 0), $_POST);
+            $oid ? flash(t('Thank you. We will add it to your booking and confirm by email. You pay for it with the rest of your stay.')) : flash(t($oerr), 'err');
+            redirect($tok('manage'));
+        }
+        if (($_POST['action'] ?? '') === 'checkin') {
+            $rerr = save_registration($p, $b, $_POST);
+            $rerr ? flash(implode(' ', array_map('t', $rerr)), 'err') : flash(t('Thank you, your online check-in is saved. You can change it until your arrival day.'));
+            redirect($tok('manage'));
+        }
         if (($_POST['action'] ?? '') === 'cancel' && guest_can_cancel($b, $p)) {
             cancel_booking($b, 'guest', trim((string)($_POST['reason'] ?? '')) ?: null);
             flash(t('Your booking was cancelled. Any refund is arranged by the property.'));
@@ -506,6 +516,28 @@ if (preg_match('#^(review|payment|status|cancel|manage)/([a-f0-9]{48})(/voucher)
       <div class="public-actions">
         <?php if (in_array($b['status'], ['confirmed', 'checked_in', 'checked_out'], true)): ?><a class="btn accent" href="<?= h($tok('manage') . '/voucher') ?>"><?= $T('Download voucher (PDF)') ?></a><?php endif; ?>
       </div>
+      <?php if (checkin_open($p, $b)): $reg = booking_registration($b); $nGuests = min(20, (int)$b['adults'] + (int)$b['children']); ?>
+        <details class="policy"<?= $reg ? '' : ' open' ?>><summary><?= $reg ? $T('Online check-in: done (arriving about {t})', ['t' => substr($reg['arrival_time'], 0, 5)]) : $T('Check in online') ?></summary>
+          <p class="small"><?= $T('Tell us when you expect to arrive and who is staying. We do not ask for passports or ID here.') ?></p>
+          <form method="post" action="<?= h($tok('manage')) ?>" class="form"><?= csrf_field() ?><input type="hidden" name="action" value="checkin">
+            <?= field('arrival_time', ['label' => t('Arrival time'), 'type' => 'time', 'required' => true], $reg ? substr($reg['arrival_time'], 0, 5) : '') ?>
+            <?php for ($i = 0; $i < $nGuests; $i++): ?><div class="field"><label for="gn<?= $i ?>"><?= $i === 0 ? $T('Main guest full name') : ($i >= (int)$b['adults'] ? $T('Child {n} name', ['n' => $i - (int)$b['adults'] + 1]) : $T('Guest {n} full name', ['n' => $i + 1])) ?></label><input id="gn<?= $i ?>" name="names[<?= $i ?>]" maxlength="120" value="<?= h($reg['guests'][$i]['full_name'] ?? ($i === 0 ? $b['guest_name'] : '')) ?>"<?= $i === 0 ? ' required' : '' ?>></div><?php endfor; ?>
+            <?= field('note', ['label' => t('Anything we should know? (optional)'), 'type' => 'textarea', 'rows' => 2, 'maxlen' => 500], $reg['note'] ?? '') ?>
+            <button class="btn accent" type="submit"><?= $reg ? $T('Update check-in') : $T('Send check-in') ?></button></form>
+        </details>
+      <?php endif; ?>
+      <?php if ($extras = upsell_offers($p, $b)): ?>
+        <details class="policy"><summary><?= $T('Add extras to your stay') ?></summary>
+          <p class="small"><?= $T('Ask for an extra and we will add it to your booking. Nothing is charged now.') ?></p>
+          <?php foreach ($extras as $a): $aT = tr_row($pid, 'addon', $a); ?>
+            <form method="post" action="<?= h($tok('manage')) ?>" class="form"><?= csrf_field() ?><input type="hidden" name="action" value="extra"><input type="hidden" name="addon_id" value="<?= (int)$a['id'] ?>">
+              <p><b><?= h($aT['name']) ?></b> — <?= h(money($a['price'], $b['currency'])) ?><?= h(addon_price_suffix($a['pricing_type'])) ?><?php if ($aT['description']): ?><br><span class="small muted"><?= h($aT['description']) ?></span><?php endif; ?></p>
+              <?php if ($a['pricing_type'] === 'per_item'): ?><?= field('qty', ['label' => t('Quantity'), 'type' => 'int', 'id' => 'xq' . (int)$a['id']], '1') ?><?php endif; ?>
+              <?php foreach (addon_info_fields($a) as $lbl): ?><div class="field"><label><?= h(t($lbl)) ?></label><input name="info[<?= h($lbl) ?>]" maxlength="200" required></div><?php endforeach; ?>
+              <button class="btn ghost" type="submit"><?= $T('Ask to add') ?></button></form>
+          <?php endforeach; ?>
+        </details>
+      <?php endif; ?>
       <?php if ($creq = feature_on('guest_change_requests', $pid) ? open_change_request($b) : null): ?>
         <p class="flash info"><?= $T('You asked to change this booking to {in} – {out}. We will answer by email.', ['in' => ldate($creq['check_in'], true), 'out' => ldate($creq['check_out'], true)]) ?></p>
       <?php elseif (guest_change_allowed($p, $b)): ?>

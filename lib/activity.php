@@ -87,7 +87,7 @@ const ACTIVITY_GROUPS = [
         'booking.held' => 'Guest started a booking', 'booking.confirmed' => 'Booking confirmed', 'booking.cancelled' => 'Booking cancelled', 'booking.expired' => 'Unpaid booking expired',
         'booking.awaiting_approval' => 'Booking request received', 'booking.approval_expired' => 'Booking request expired', 'booking.checked_in' => 'Guest checked in',
         'booking.checked_out' => 'Guest checked out', 'booking.no_show' => 'Marked as no-show', 'booking.price_override' => 'Price changed by staff', 'booking.promo_applied' => 'Promo code used',
-        'booking.addon_added' => 'Add-on added to a booking', 'booking.addon_removed' => 'Add-on removed from a booking', 'booking.note_added' => 'Note added', 'booking.email_resent' => 'Email sent again',
+        'booking.addon_added' => 'Add-on added to a booking', 'booking.checkin_online' => 'Guest checked in online', 'booking.addon_removed' => 'Add-on removed from a booking', 'booking.note_added' => 'Note added', 'booking.email_resent' => 'Email sent again',
         'bookings.exported' => 'Bookings downloaded', 'report.exported' => 'Report downloaded', 'payment.recorded' => 'Payment recorded', 'payment.refund_recorded' => 'Refund recorded',
         'payment.succeeded' => 'Online payment received', 'payment.declined' => 'Online payment declined', 'payment.failed' => 'Online payment failed', 'payment.amount_mismatch' => 'Payment for a wrong amount',
         'payment.conflict' => 'Payment conflict', 'payment.chargeback' => 'Chargeback', 'payment.recovered' => 'Interrupted payment finished',
@@ -99,6 +99,7 @@ const ACTIVITY_GROUPS = [
         'room_type.restored' => 'Room type restored', 'room_type.amenities' => 'Amenities changed', 'unit.created' => 'Room added', 'unit.updated' => 'Room changed',
         'calendar.blocked' => 'Dates blocked', 'calendar.unblocked' => 'Dates unblocked', 'photos.added' => 'Photos added', 'photos.deleted' => 'Photo deleted', 'photos.changed' => 'Photos changed',
         'promo.created' => 'Promotion added', 'promo.updated' => 'Promotion changed', 'promo.deleted' => 'Promotion deleted',
+        'addon.ordered' => 'Guest asked for an extra', 'addon.order_decided' => 'Extra request answered', 'channel.mapping_saved' => 'Channel mapping changed',
         'addon.created' => 'Add-on created', 'addon.updated' => 'Add-on changed', 'addon.deleted' => 'Add-on deleted',
     ]],
     'settings' => ['name' => 'Settings & team', 'actions' => [

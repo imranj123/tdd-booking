@@ -22,7 +22,8 @@ const TENANT_TABLES = ['property_domains', 'property_payment_gateways', 'propert
     'room_type_photos', 'property_photos', 'room_type_amenities', 'rate_seasons', 'availability_blocks', 'bookings', 'booking_rooms', 'payments', 'booking_notes', 'email_log', 'stats_daily', 'statements', 'statement_lines', 'promotions', 'promotion_uses', 'addons', 'booking_addons', 'translations', 'calendar_connections', 'external_events', 'ical_conflicts', 'property_features',
     'reconciliation_items', 'commission_disputes', 'dispute_messages', 'statement_payments', 'onboarding_progress', 'booking_pace_daily',
     'guests', 'guest_notes', 'guest_message_settings', 'guest_message_log', 'enquiries', 'quotes',
-    'booking_change_requests', 'booking_revisions', 'housekeeping_tasks', 'maintenance_issues', 'support_tickets', 'support_messages'];
+    'booking_change_requests', 'booking_revisions', 'housekeeping_tasks', 'maintenance_issues', 'support_tickets', 'support_messages',
+    'addon_orders', 'channel_mappings', 'channel_outbox', 'guest_registrations', 'registration_guests'];
 
 /* ---------- Host / tenant resolution ---------- */
 

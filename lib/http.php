@@ -156,6 +156,7 @@ function routes(): array
         ['GET', '/ical/{token}.ics', 'public', 'ical_feed'],
         ['POST', '/_system/ical-sync', 'system', 'system/ical_sync'],
         ['GET|POST', '/dashboard/channels', 'dashboard', 'dashboard/channels', ['post_perm' => 'calendar.edit']],
+        ['GET|POST', '/dashboard/channels/manager', 'dashboard', 'dashboard/channel_manager', ['perm' => 'calendar.edit', 'post_perm' => 'inventory.edit', 'feature' => 'channel_manager']],
         ['GET|POST', '/dashboard/channels/events/{event}', 'dashboard', 'dashboard/channel_convert', ['perm' => 'bookings.manage']],
         ['GET|POST', '/dashboard/settings/widget', 'dashboard', 'dashboard/settings_widget', ['perm' => 'settings.edit']],
     ];
