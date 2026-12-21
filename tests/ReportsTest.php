@@ -144,7 +144,11 @@ function test_commission_uses_snapshot_rate_and_excludes_taxes_and_ota(): void
     $b = rep_book($p, $rt, add_days(date('Y-m-d'), 10), add_days(date('Y-m-d'), 11));
     assert_eq('10.00', $b['commission_rate_snapshot']);
     $ota = rep_book($p, $rt, add_days(date('Y-m-d'), 9), add_days(date('Y-m-d'), 10));
-    if (substr($ota['check_out'], 0, 7) !== bill_month()) $ota = rep_book($p, $rt, add_days(date('Y-m-d'), 11), add_days(date('Y-m-d'), 12));
+    if (substr($ota['check_out'], 0, 7) !== bill_month()) {
+        // Other month: still make it OTA, or later statements pick it up as an unbilled booking.
+        q("UPDATE bookings SET source = 'ota' WHERE id = ?", [$ota['id']]);
+        $ota = rep_book($p, $rt, add_days(date('Y-m-d'), 11), add_days(date('Y-m-d'), 12));
+    }
     q("UPDATE bookings SET source = 'ota' WHERE id = ?", [$ota['id']]);
     q("UPDATE plans SET commission_percent = 25.00 WHERE id = ?", [$plan]);   // later change: past bookings keep 10%
     $st = generate_statement($p, bill_month());
