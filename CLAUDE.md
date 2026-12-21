@@ -214,3 +214,8 @@ Online checkout for WebXPay, Genie, Stripe and PayPal; automatic refunds; OTA ch
 - `lib/signup.php`, `/join` (feature `self_signup`, platform-wide: open only when "On for everyone"). Creates a **draft** property (slug and 3-letter code from the name), its owner with no password, and a 7-day set-password email; the setup guide opens at first sign-in. A draft can't take real bookings or be billed, so nothing goes live without the setup guide.
 - An email that already has an account never gets a property attached from the public form: the address gets a "you already have an account" email, and the page shows the same "check your email" answer either way.
 - Bot field `website`, limits per hashed address (3/hour, 10/day) and 100 a day platform-wide. Every attempt is a `signups` row; super admins see `/admin/signups` (resend link) and get an email per sign-up.
+
+## WordPress plugin
+- Source `wordpress/isthoppu-booking/` (not deployed, blocked in .htaccess); download `assets/downloads/isthoppu-booking.zip`, linked on Settings → Website widget.
+- Shortcodes `[isthoppu_search]`, `[isthoppu_button]`, `[isthoppu_link]` print `<script type="text/plain" data-property=…>` markers that the normal `/widget.js` (enqueued in the footer) turns into the widget. Settings → Isthoppu holds the property address and the Isthoppu address (default https://app.isthoppu.lk).
+- After changing the plugin, bump the version in the header, the constant and readme.txt's Stable tag, then rebuild the zip (folder `isthoppu-booking/` inside). A test fails when the zip is out of date.

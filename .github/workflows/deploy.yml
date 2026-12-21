@@ -107,6 +107,7 @@ jobs:
             .env.*
             storage/**
             tests/**
+            wordpress/**
             CLAUDE.md
             README.md
       - name: Run database migrations

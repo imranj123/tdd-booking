@@ -10,7 +10,7 @@ DirectoryIndex index.php
 
   # Never serve dotfiles (.env, .git, deploy state) or private folders
   RewriteRule (^|/)\. - [F,L]
-  RewriteRule ^(lib|pages|migrations|tests|bin|storage)(/|$) - [F,L]
+  RewriteRule ^(lib|pages|migrations|tests|bin|storage|wordpress)(/|$) - [F,L]
   RewriteRule ^[^/]+\.(md|sql|yml|lock)$ - [F,L]
 
   # Static assets are served as files
