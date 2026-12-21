@@ -27,7 +27,7 @@ function icon(string $name): string
 function admin_nav(): array
 {
     return [
-        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/payment-checks', 'Payment checks', 'card'], ['/admin/billing', 'Billing', 'card'], ['/admin/disputes', 'Disputes', 'list'], ['/admin/support', 'Support', 'activity']],
+        'Workspace' => [['/admin', 'Dashboard', 'home'], ['/admin/properties', 'Properties', 'building'], ['/admin/signups', 'Sign-ups', 'list'], ['/admin/bookings', 'Bookings', 'list'], ['/admin/payment-conflicts', 'Payment conflicts', 'activity'], ['/admin/payment-checks', 'Payment checks', 'card'], ['/admin/billing', 'Billing', 'card'], ['/admin/disputes', 'Disputes', 'list'], ['/admin/support', 'Support', 'activity']],
         'Platform' => [['/admin/plans', 'Plans', 'card'], ['/admin/organisations', 'Property groups', 'building'], ['/admin/amenities', 'Amenities', 'tag'], ['/admin/domains', 'Domains', 'globe'], ['/admin/activity', 'Activity log', 'activity'], ['/admin/features', 'Features', 'settings'], ['/admin/health', 'System health', 'activity'], ['/admin/demo', 'Demo', 'globe']],
     ];
 }

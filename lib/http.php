@@ -56,6 +56,7 @@ function routes(): array
         ['GET|POST', '/login', 'guest', 'auth/login'],
         ['POST', '/logout', 'user', 'auth/logout'],
         ['GET|POST', '/forgot-password', 'guest', 'auth/forgot'],
+        ['GET|POST', '/join', 'guest', 'auth/join'],
         ['GET|POST', '/reset-password', 'guest', 'auth/set_password'],
         ['GET|POST', '/invite', 'guest', 'auth/set_password'],
         ['GET|POST', '/account', 'user', 'account'],
@@ -66,6 +67,7 @@ function routes(): array
 
         ['GET', '/admin', 'admin', 'admin/home'],
         ['GET', '/admin/properties', 'admin', 'admin/properties'],
+        ['GET|POST', '/admin/signups', 'admin', 'admin/signups'],
         ['GET|POST', '/admin/properties/new', 'admin', 'admin/property_form'],
         ['GET', '/admin/properties/{id}', 'admin', 'admin/property_show'],
         ['POST', '/admin/properties/{id}/delete', 'admin', 'admin/property_delete'],

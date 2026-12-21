@@ -15,7 +15,7 @@ const ROLE_PERMS = [
 
 // Slugs that can never belong to a property (they are app paths).
 const RESERVED_SLUGS = ['admin', 'dashboard', 'login', 'logout', 'invite', 'account', 'forgot-password', 'reset-password',
-    'media', 'assets', 'api', 'book', 'booking', 'www', 'app', 'static', 'help', 'support', 'status', '_system', 'demo'];
+    'media', 'assets', 'api', 'book', 'booking', 'www', 'app', 'static', 'help', 'support', 'status', '_system', 'demo', 'join', 'signup'];
 
 // Every table that belongs to one property. Queries on these must filter by property_id.
 const TENANT_TABLES = ['property_domains', 'property_payment_gateways', 'property_users', 'room_types', 'units',
