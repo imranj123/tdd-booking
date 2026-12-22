@@ -60,6 +60,7 @@ function routes(): array
         ['GET|POST', '/reset-password', 'guest', 'auth/set_password'],
         ['GET|POST', '/invite', 'guest', 'auth/set_password'],
         ['GET|POST', '/account', 'user', 'account'],
+        ['GET|POST', '/confirm-email', 'user', 'confirm_email'],
         ['GET|POST', '/account/two-step', 'user', 'two_step'],
         ['GET', '/account/portfolio', 'user', 'portfolio'],
         ['GET|POST', '/login/code', 'guest', 'auth/code'],

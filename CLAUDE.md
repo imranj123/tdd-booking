@@ -182,6 +182,7 @@ Matches the isthoppu.lk website (its tokens are in isthoppu-site/assets/css/site
 ## Pilot (Phase 3)
 - Deleting a property: `delete_property()`, super admin, typed address. Only when `delete_property_problem()` is null (not live, not the demo, no real bookings,
   no issued statements). Empties every table with `property_id` except `activity_logs`, in one transaction.
+- Invite and set-password links open a person's whole account on every property: only email them (`send_invite`) or show them to super admins, never to a property's team. A new login email counts only after `/confirm-email` (signed in, link sent to the new address).
 - Two-step sign-in: `lib/twostep.php`, `/account/two-step`, for anyone, off until they set it up. Every way to sign in goes through `begin_login()`; never call
   `login_user()` from a page (the demo login is the one exception). App codes and recovery codes work once; secret encrypted, recovery codes hashed. Lost phone and codes: `php bin/two_step_off.php EMAIL`.
 - Booking pace: `save_booking_pace()` writes `booking_pace_daily` every night after the stats. It can't be rebuilt, so never clean it up or change old days. No screen uses it yet.

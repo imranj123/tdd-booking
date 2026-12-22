@@ -124,3 +124,80 @@ function test_system_endpoints_need_the_key(): void
         putenv('SYSTEM_KEY');
     }
 }
+
+/* ---------- security review, December 2026 ---------- */
+
+function test_owner_never_sees_an_invite_link_for_someone_else(): void
+{
+    $a = make_property();
+    $b = make_property();
+    $owner = make_user();
+    add_member($a, $owner, 'owner');
+    $victim = make_user(['email' => 'pending@example.com', 'password_hash' => null]);
+    add_member($b, $victim, 'owner'); // invited at another property, no password yet
+    act_as($owner, $a);
+    http('POST', '/dashboard/team', ['do' => 'invite', 'name' => 'X', 'email' => 'pending@example.com', 'role' => 'front_desk']);
+    assert_true(!str_contains(e_json($_SESSION), '/invite?token='), 'not in the session messages');
+    assert_true(!str_contains(http('GET', '/dashboard/team')['body'], '/invite?token='), 'not on the page');
+    assert_eq('pending@example.com', $GLOBALS['__mail'][0]['to']);
+    assert_contains('/invite?token=', $GLOBALS['__mail'][0]['html'], 'only by email');
+
+    // Also not when the email fails.
+    $GLOBALS['__mail_fail'] = true;
+    try { http('POST', '/dashboard/team', ['do' => 'invite', 'name' => 'Y', 'email' => 'other@example.com', 'role' => 'front_desk']); } finally { unset($GLOBALS['__mail_fail']); }
+    $body = http('GET', '/dashboard/team')['body'];
+    assert_true(!str_contains($body, '/invite?token='), 'not after a failed email');
+    assert_contains('Send invite again', $body);
+}
+
+function test_invite_can_be_sent_again_only_for_your_own_team(): void
+{
+    $a = make_property();
+    $b = make_property();
+    $owner = make_user();
+    add_member($a, $owner, 'owner');
+    $new = make_user(['email' => 'late@example.com', 'password_hash' => null]);
+    add_member($a, $new, 'front_desk');
+    $far = make_user(['email' => 'far@example.com', 'password_hash' => null]);
+    add_member($b, $far, 'owner');
+    act_as($owner, $a);
+    $mid = fn(array $u) => (string)val('SELECT id FROM property_users WHERE user_id = ?', [$u['id']]);
+    http('POST', '/dashboard/team', ['do' => 'resend', 'membership_id' => $mid($new)]);
+    assert_eq(1, count($GLOBALS['__mail']));
+    assert_eq('late@example.com', $GLOBALS['__mail'][0]['to']);
+    http('POST', '/dashboard/team', ['do' => 'resend', 'membership_id' => $mid($new)]);
+    assert_eq(1, count($GLOBALS['__mail']), 'not twice within 2 minutes');
+    assert_status(404, http('POST', '/dashboard/team', ['do' => 'resend', 'membership_id' => $mid($far)]));
+}
+
+function test_new_login_email_needs_confirming_by_the_same_person(): void
+{
+    $u = make_user(['email' => 'old@example.com']);
+    $other = make_user(['email' => 'other@example.com']);
+    act_as($u);
+    http('POST', '/account', ['name' => 'Me', 'email' => 'new@example.com', 'phone' => '', 'current_password' => 'correct-horse-battery']);
+    $email = fn() => val('SELECT email FROM users WHERE id = ?', [$u['id']]);
+    assert_eq('old@example.com', $email(), 'not changed yet');
+    assert_eq('new@example.com', $GLOBALS['__mail'][0]['to']);
+    preg_match('/confirm-email\?token=([a-f0-9]{64})/', $GLOBALS['__mail'][0]['html'], $m);
+    act_as($other);
+    http('POST', '/confirm-email', ['token' => $m[1]]);
+    assert_eq('old@example.com', $email(), 'someone else can\'t confirm it');
+    act_as($u);
+    http('GET', '/confirm-email?token=' . $m[1]);
+    assert_eq('old@example.com', $email(), 'opening the page changes nothing');
+    http('POST', '/confirm-email', ['token' => $m[1]]);
+    assert_eq('new@example.com', $email());
+    assert_contains('This link doesn', http('GET', '/confirm-email?token=' . $m[1])['body'], 'works once');
+}
+
+function test_sign_in_answer_is_the_same_with_and_without_an_account(): void
+{
+    make_user(['email' => 'nopass@example.com', 'password_hash' => null]);
+    $text = function (string $email): string {
+        preg_match('/<div class="flash err"[^>]*>(.*?)<\/div>/s', http('POST', '/login', ['email' => $email, 'password' => 'whatever-it-is'])['body'], $m);
+        return $m[1] ?? '';
+    };
+    assert_true($text('nopass@example.com') !== '', 'shows a message');
+    assert_eq($text('nobody@example.com'), $text('nopass@example.com'));
+}

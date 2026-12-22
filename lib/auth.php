@@ -97,13 +97,13 @@ function login_blocked(string $email): bool
     return $byEmail >= 8 || $byIp >= 25;
 }
 
-// One-time tokens for password reset (60 min) and invites (7 days). Only the hash is stored.
-function create_password_token(int $userId, string $purpose): string
+// One-time tokens for password reset and a new login email (60 min) and invites (7 days). Only the hash is stored.
+function create_password_token(int $userId, string $purpose, ?string $newEmail = null): string
 {
     $token = random_token();
     $ttl = $purpose === 'invite' ? 60 * 60 * 24 * 7 : 60 * 60;
     insert('password_tokens', [
-        'user_id' => $userId, 'purpose' => $purpose, 'token_hash' => hash('sha256', $token),
+        'user_id' => $userId, 'purpose' => $purpose, 'new_email' => $newEmail, 'token_hash' => hash('sha256', $token),
         'expires_at' => date('Y-m-d H:i:s', time() + $ttl), 'created_at' => now(),
     ]);
     return $token;
@@ -131,6 +131,18 @@ function password_problem(string $p, string $confirm): ?string
 function invite_link(string $token): string { return app_url('/invite?token=' . $token); }
 function reset_link(string $token): string { return app_url('/reset-password?token=' . $token); }
 
+// Emails a set-password link. The link opens the person's whole account, on every property, so only the person (by email)
+// and super admins may ever see it: never show it to a property's team.
+function send_invite(array $user, array $property, string $role): string
+{
+    $link = invite_link(create_password_token((int)$user['id'], 'invite'));
+    send_mail($user['email'], 'You\'re invited to manage ' . $property['name'], mail_layout(
+        'You\'re invited',
+        '<p>Hi ' . h($user['name']) . ',</p><p>You\'ve been added to <b>' . h($property['name']) . '</b> on ' . BRAND . ' as <b>' . h(ROLE_LABELS[$role] ?? $role) . '</b>. Set your password to sign in. This link works for 7 days.</p>',
+        'Set my password', $link));
+    return $link;
+}
+
 // Create (or find) a user and give them a role on a property. Returns [user, inviteLinkOrNull].
 // New users get a set-password invite; existing users are just added and notified.
 function add_user_to_property(int $propertyId, string $name, string $email, string $role): array
@@ -151,11 +163,7 @@ function add_user_to_property(int $propertyId, string $name, string $email, stri
     }
     $roleLabel = ROLE_LABELS[$role] ?? $role;
     if (!$user['password_hash']) {
-        $link = invite_link(create_password_token((int)$user['id'], 'invite'));
-        send_mail($email, 'You\'re invited to manage ' . $property['name'], mail_layout(
-            'You\'re invited',
-            '<p>Hi ' . h($user['name']) . ',</p><p>You\'ve been added to <b>' . h($property['name']) . '</b> on ' . BRAND . ' as <b>' . h($roleLabel) . '</b>. Set your password to sign in. This link works for 7 days.</p>',
-            'Set my password', $link));
+        $link = send_invite($user, $property, $role);
     } else {
         send_mail($email, 'You now have access to ' . $property['name'], mail_layout(
             'New property access',

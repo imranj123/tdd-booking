@@ -11,7 +11,9 @@ if (is_post()) {
         $err = 'Too many attempts. Wait 15 minutes, or reset your password.';
     } else {
         $user = $email !== '' ? row('SELECT * FROM users WHERE email = ?', [$email]) : null;
-        if ($user && $user['password_hash'] && password_verify($pass, $user['password_hash'])) {
+        // Always check one password, and always answer the same, so nobody can find out which emails have an account.
+        $right = password_verify($pass, $user['password_hash'] ?? '$2y$12$Srq3EXAA75fKzJ19VrrhOuadK1T9eP0nGPPu4iIPofOs5grwnHC76');
+        if ($user && $user['password_hash'] && $right) {
             if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
                 q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), $user['id']]);
                 $user = row('SELECT * FROM users WHERE id = ?', [$user['id']]);
@@ -19,9 +21,7 @@ if (is_post()) {
             redirect(begin_login($user, post('remember') === '1', safe_path(post('next'))));
         }
         log_activity('auth.login_failed', ['user_id' => $user['id'] ?? null, 'meta' => ['email' => $email]]);
-        $err = $user && !$user['password_hash']
-            ? 'This account hasn\'t set a password yet. Use the link in your invite email, or reset your password below.'
-            : 'That email and password don\'t match.';
+        $err = 'That email and password don\'t match. New here? Set your password with the link in your invite email, or use "Forgot your password?" below.';
     }
 }
 

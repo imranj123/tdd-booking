@@ -8,6 +8,12 @@ DirectoryIndex index.php
   # Let AutoSSL / Let's Encrypt validate domains (needed for client custom domains too)
   RewriteRule ^\.well-known/ - [L]
 
+  # Our own addresses always use https. Clients' own domains are left alone: their certificate may still be on its way.
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP_HOST} ^(booking|booking-staging)\.thedifferencedigital\.com$ [NC,OR]
+  RewriteCond %{HTTP_HOST} ^app\.isthoppu\.lk$ [NC]
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=308]
+
   # Never serve dotfiles (.env, .git, deploy state) or private folders
   RewriteRule (^|/)\. - [F,L]
   RewriteRule ^(lib|pages|migrations|tests|bin|storage|wordpress)(/|$) - [F,L]

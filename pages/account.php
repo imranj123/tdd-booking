@@ -21,13 +21,25 @@ if (is_post()) {
     if ($newPass !== '' && ($p = password_problem($newPass, (string)($_POST['new_password_confirm'] ?? '')))) $errors['new_password'] = $p;
 
     if (!$errors) {
+        // A new email only counts once the link sent to it is opened (/confirm-email).
+        $newEmail = mb_strtolower($data['email']);
+        unset($data['email']);
         update_where('users', $data, 'id = ?', [$u['id']]);
         if ($newPass !== '') {
             set_user_password((int)$u['id'], $newPass);
             $_SESSION['pwv'] = pw_fingerprint(row('SELECT * FROM users WHERE id = ?', [$u['id']]));
         }
-        log_activity('account.updated', ['entity_type' => 'user', 'entity_id' => (int)$u['id'], 'meta' => ['email_changed' => $data['email'] !== $u['email'], 'password_changed' => $newPass !== '']]);
+        log_activity('account.updated', ['entity_type' => 'user', 'entity_id' => (int)$u['id'], 'meta' => ['email_changed' => false, 'password_changed' => $newPass !== '']]);
         flash('Your account is saved.');
+        if ($newEmail !== mb_strtolower($u['email'])) {
+            q("UPDATE password_tokens SET used_at = NOW() WHERE user_id = ? AND purpose = 'email' AND used_at IS NULL", [$u['id']]);
+            $link = app_url('/confirm-email?token=' . create_password_token((int)$u['id'], 'email', $newEmail));
+            try {
+                send_mail($newEmail, 'Confirm your new email', mail_layout('Confirm your new email',
+                    '<p>Hi ' . h($data['name']) . ',</p><p>Open this link while you are signed in to use this address for ' . BRAND . '. It works for 60 minutes. If you didn\'t ask for this, ignore this email.</p>', 'Confirm my email', $link));
+                flash("We sent a link to $newEmail. Until you open it, keep signing in with {$u['email']}.", 'info');
+            } catch (RuntimeException $e) { flash('The confirmation email didn\'t send, so your sign-in email has not changed. Try again in a few minutes.', 'err'); }
+        }
         redirect('/account');
     }
     $values = $data + $values;

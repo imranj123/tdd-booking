@@ -24,14 +24,12 @@ if (is_post()) {
             redirect('/dashboard/team');
         }
         try {
-            [$user, $link] = add_user_to_property($pid, $name, $email, $role);
-            flash($link ? "Invite sent to $email." : "$email already had an account and has been added.");
+            [$user, $invited] = add_user_to_property($pid, $name, $email, $role);
+            flash($invited ? "Invite sent to $email." : "$email already had an account and has been added.");
         } catch (RuntimeException $e) {
             $user = row('SELECT * FROM users WHERE email = ?', [$email]);
-            $link = $user && !$user['password_hash'] ? invite_link(create_password_token((int)$user['id'], 'invite')) : null;
-            flash('They were added, but the email didn\'t send. Share the link below instead.', 'warn');
+            flash('They were added, but the email didn\'t send. Try "Send invite again" in a few minutes.', 'warn');
         }
-        if ($link) flash_link('Invite link (valid 7 days):', $link);
         log_activity('team.invited', ['property_id' => $pid, 'entity_type' => 'user', 'entity_id' => (int)$user['id'], 'meta' => ['email' => $email, 'role' => $role]]);
         redirect('/dashboard/team');
     }
@@ -39,7 +37,19 @@ if (is_post()) {
     // Membership must belong to THIS property, or it's a 404.
     $m = scoped_find('property_users', (int)post('membership_id'));
     if (!$m) abort(404);
-    if ($do === 'role') {
+    if ($do === 'resend') {
+        $user = row('SELECT * FROM users WHERE id = ?', [$m['user_id']]);
+        if ($user['password_hash']) { flash('They already have a password, so they can sign in.', 'info'); redirect('/dashboard/team'); }
+        // At most one invite email every 2 minutes.
+        if (val("SELECT id FROM password_tokens WHERE user_id = ? AND purpose = 'invite' AND created_at > ?", [$user['id'], date('Y-m-d H:i:s', time() - 120)])) {
+            flash('An invite was just sent. Wait 2 minutes before sending another.', 'info');
+            redirect('/dashboard/team');
+        }
+        try {
+            send_invite($user, $p, $m['role']);
+            flash('Invite sent again to ' . $user['email'] . '.');
+        } catch (RuntimeException $e) { flash('The email didn\'t send. Try again in a few minutes.', 'err'); }
+    } elseif ($do === 'role') {
         $role = post('role');
         if (!isset($roles[$role])) abort(400);
         if ($m['role'] === 'owner' && $role !== 'owner' && $owners() <= 1) { flash('A property needs at least one owner.', 'err'); redirect('/dashboard/team'); }
@@ -75,6 +85,7 @@ page_head('Team', $manage ? 'Invite people and choose what they can do.' : 'Peop
           <div class="grow"><b><?= h($m['name']) ?></b><?= $self ? ' <span class="muted small">(you)</span>' : '' ?><br>
             <span class="muted small"><?= h($m['email']) ?> · <?= $m['has_password'] ? ($m['last_login_at'] ? 'last in ' . h(nice_date($m['last_login_at'])) : 'never signed in') : 'invite pending' ?></span></div>
           <?php if ($manage): ?>
+            <?php if (!$m['has_password']): ?><form method="post" action="/dashboard/team" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="resend"><input type="hidden" name="membership_id" value="<?= (int)$m['membership_id'] ?>"><button class="btn sm" type="submit">Send invite again</button></form><?php endif; ?>
             <form method="post" action="/dashboard/team" class="inline"><?= csrf_field() ?><input type="hidden" name="do" value="role"><input type="hidden" name="membership_id" value="<?= (int)$m['membership_id'] ?>">
               <label class="sr-only" for="r<?= (int)$m['membership_id'] ?>">Role for <?= h($m['name']) ?></label>
               <select id="r<?= (int)$m['membership_id'] ?>" name="role" data-autosubmit><?php foreach ($roles as $k => $l): ?><option value="<?= h($k) ?>"<?= $m['role'] === $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select>
