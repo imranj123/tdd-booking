@@ -240,6 +240,36 @@
     });
     form.addEventListener('submit', function () { form.classList.add('saving'); });
   });
+  // Search on /admin/features: filters the cards while typing. Every word must be in the name or description.
+  // A save reloads the page (address ends in #f-…), so the search is kept for that one reload.
+  var fs = document.querySelector('[data-feature-search]');
+  if (fs) {
+    var fq = fs.querySelector('input'), fmsg = fs.querySelector('[role=status]');
+    var fcards = Array.prototype.map.call(document.querySelectorAll('.feature-card'), function (c) {
+      return { el: c, text: (c.querySelector('h2').textContent + ' ' + c.querySelector('p').textContent).toLowerCase() };
+    });
+    var ffilter = function () {
+      var words = fq.value.toLowerCase().split(/\s+/).filter(Boolean), n = 0;
+      fcards.forEach(function (c) {
+        var ok = words.every(function (w) { return c.text.indexOf(w) !== -1; });
+        c.el.hidden = !ok; if (ok) n++;
+      });
+      fmsg.textContent = !words.length ? fcards.length + ' features' : n ? n + ' of ' + fcards.length + ' features' : 'No features match. Try another word.';
+    };
+    try {
+      if (location.hash.indexOf('#f-') === 0) fq.value = sessionStorage.getItem('featureSearch') || '';
+      sessionStorage.removeItem('featureSearch');
+    } catch (e) {}
+    fs.hidden = false;
+    fq.addEventListener('input', ffilter);
+    document.querySelectorAll('.feature-card').forEach(function (c) {
+      var keep = function () { try { sessionStorage.setItem('featureSearch', fq.value); } catch (e) {} };
+      c.addEventListener('submit', keep);
+      c.addEventListener('change', keep, true); // form.submit() after a tick fires no submit event
+    });
+    ffilter();
+    if (fq.value && location.hash) { var ft = document.getElementById(location.hash.slice(1)); if (ft) ft.scrollIntoView(); }
+  }
   // Inside the widget's booking pop-up (see lib/growth.php): tell the widget we loaded, and check that our pop-up
   // cookie comes back. If the browser blocks it, bookings can't work in the pop-up, so offer a new tab instead.
   var emb = document.body.dataset.embed;

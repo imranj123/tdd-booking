@@ -14,6 +14,9 @@ $properties = rows('SELECT id, name, slug FROM properties ORDER BY name');
 
 layout_start('Features', ['zone' => 'admin']);
 page_head('Features', 'Try a new feature on one property before switching it on for everyone.');
+// Shown by app.js: without JavaScript the box would do nothing.
+echo '<div class="feature-search" data-feature-search hidden><label class="sr-only" for="feature_q">Search features</label>'
+    . '<input type="search" id="feature_q" placeholder="Search features" autocomplete="off" spellcheck="false"><span class="muted small" role="status"></span></div>';
 echo '<div class="feature-grid">';
 foreach (FEATURES as $key => $f):
     $mode = feature_mode($key);

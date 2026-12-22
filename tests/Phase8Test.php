@@ -482,6 +482,7 @@ function test_feature_buttons_and_ticking_a_property_save_at_once(): void
     $page = http('GET', '/admin/features')['body'];
     assert_contains('name="mode" value="on"', $page);
     assert_contains('data-autosave', $page);
+    assert_contains('data-feature-search', $page);
     // Ticking a property sends no button, only mode_default (set to "selected" by app.js).
     $r = http('POST', '/admin/features', ['feature' => 'experiences', 'mode_default' => 'selected', 'property_ids' => [(string)$p['id']]]);
     assert_eq('/admin/features#f-experiences', $r['location'] ?? '');
