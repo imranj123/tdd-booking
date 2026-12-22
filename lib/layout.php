@@ -79,7 +79,7 @@ function layout_start(string $title, array $o = []): void
 <?= $o['head'] ?? '' ?>
 <link rel="preload" href="/assets/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/poppins-500.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/app.css?v=16">
+<link rel="stylesheet" href="/assets/app.css?v=17">
 <style>:root{--brand:<?= h($brand) ?>;--brand-ink:<?= h($ink) ?>;--brand-2:<?= h($brand2) ?>}</style>
 <script src="/assets/app.js?v=8" defer></script>
 <?php $app = $zone === 'dashboard' && $p && feature_on('owner_app', (int)$p['id']); if ($app): ?>

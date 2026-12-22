@@ -14,6 +14,7 @@ $properties = rows('SELECT id, name, slug FROM properties ORDER BY name');
 
 layout_start('Features', ['zone' => 'admin']);
 page_head('Features', 'Try a new feature on one property before switching it on for everyone.');
+echo '<div class="feature-grid">';
 foreach (FEATURES as $key => $f):
     $mode = feature_mode($key);
     $on = feature_properties($key); ?>
@@ -33,4 +34,5 @@ foreach (FEATURES as $key => $f):
   </details>
 </form>
 <?php endforeach;
+echo '</div>';
 layout_end();

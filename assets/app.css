@@ -562,6 +562,13 @@ main.public { max-width: 1120px; padding-top: 18px; }
 .seg-btn.on.seg-selected { background: #D9B37A; color: #1E1E1E; }
 .seg-btn.on.seg-off { background: #fff; color: #55524B; box-shadow: 0 0 0 1px #d8cfbd; }
 .feature-props summary { cursor: pointer; color: #0B4D3B; font-weight: 500; padding: 4px 0; }
+/* Feature cards: up to 3 in a row; title, text, buttons and property list line up across a row (subgrid). */
+.feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); column-gap: 16px; }
+.feature-grid .feature-card { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: 0; align-items: start; margin: 0 0 16px; padding: 20px; min-width: 0; }
+.feature-grid .feature-card > * { min-width: 0; }
+.feature-grid .seg { display: flex; flex-wrap: nowrap; margin-top: 12px; }
+.feature-grid .seg-btn { flex: 1 1 auto; padding: 8px 6px; font-size: 14px; white-space: nowrap; }
+@media (min-width: 1500px) { .feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .feature-card.saving { opacity: .6; pointer-events: none; }
 .embed-fallback { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; gap: 16px; text-align: center; padding: 24px; background: rgba(248, 241, 227, .97); }
 .embed-fallback p { font-size: 18px; margin: 0; max-width: 32ch; }
